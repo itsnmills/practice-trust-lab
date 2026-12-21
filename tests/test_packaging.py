@@ -54,9 +54,8 @@ def test_requires_python_covers_ci_matrix(project: dict[str, Any]) -> None:
 
 def test_console_scripts_exist_and_resolve(project: dict[str, Any]) -> None:
     scripts = project["project"]["scripts"]
-    assert scripts["velari-collect"] == "practice_evidence.cli:main"
-    assert scripts["velari-render"] == "render_practice_snapshot:main"
-    assert scripts["velari-verify"] == "verify_evidence:main"
+    assert scripts["ptl-collect"] == "practice_evidence.cli:main"
+    assert scripts["ptl-render"] == "render_practice_snapshot:main"
     for name, target in scripts.items():
         module_name, attr = _module_and_attr(target)
         module = importlib.import_module(module_name)
@@ -93,17 +92,12 @@ def test_legacy_script_entry_style_still_works(script: str) -> None:
 def test_installed_console_scripts_work_when_available() -> None:
     # CI invokes .venv/bin/python without activating the venv, so PATH alone misses the scripts.
     search = f"{Path(sys.executable).parent}:{os.environ.get('PATH', '')}"
-    collect = shutil.which("velari-collect", path=search)
+    collect = shutil.which("ptl-collect", path=search)
     if not collect:  # pragma: no cover - only in a bare checkout
         pytest.skip("project is not installed in this environment")
     result = subprocess.run([collect, "--help"], capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     assert "--verify-ledger" in result.stdout
-    verify = shutil.which("velari-verify", path=search)
-    assert verify, "velari-verify console script was not installed"
-    result = subprocess.run([verify, "--help"], capture_output=True, text=True, timeout=60)
-    assert result.returncode == 0, result.stderr
-    assert "checkpoint" in result.stdout
 
 
 def test_dev_tooling_configured(project: dict[str, Any]) -> None:

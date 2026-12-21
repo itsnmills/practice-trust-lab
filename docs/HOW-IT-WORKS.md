@@ -1,0 +1,83 @@
+# How it works
+
+The lab is a fake clinic with weaknesses I planted. A read-only collector finds them and writes a packet. This page says what runs, in what order, and which findings are planted.
+
+## The flow
+
+```mermaid
+flowchart LR
+  DC["samba-dc<br/>AD domain + 3 shares"] -->|"sync loop, every 300 s"| EP["3 endpoints<br/>ws-clinical-01, fd-frontdesk-01, msp-jump-01"]
+  EHR["clinic-ehr<br/>mock EHR + audit log"]
+  DC --> COL
+  EP --> COL
+  EHR --> COL
+  COL["collector<br/>docker exec, logs, HTTP, lockfiles"] --> SNAP["snapshot JSON + Markdown"]
+  SNAP --> PKT["packet HTML"]
+  SNAP --> LED["ledger.jsonl<br/>hash chain"]
+```
+
+## Start order
+
+`scripts/bootstrap.sh` runs these steps. Each step waits for the one before it.
+
+1. Create the `mills-lab` network and the share volume.
+2. Write `samba-dc/.env` with random passwords (mode 0600, not in git).
+3. Start `samba-dc` and wait until it is healthy.
+4. Run `populate-domain.sh`: OUs, groups, users, lockout policy.
+5. Run `provision-shares.sh`: the three shares and the synthetic CSV files.
+6. Start `clinic-ehr`.
+7. Start the three endpoints. Each one joins the domain, then starts its sync loop.
+
+Then `scripts/seed-scenario.sh` plants the supply-chain lockfile and sends one intake and one scribe request to the EHR. `make demo` runs all of this plus one evidence pass.
+
+## What is planted
+
+I built these on purpose. The packet tags them "Planted".
+
+| Planted weakness | Where it lives | Finding that catches it | How to fix it |
+|---|---|---|---|
+| Three patient-adjacent CSV files on shares (schedule and insurance in `ClinicalShare`, intake in `FrontOfficeShare`) | `samba-dc/provision-shares.sh` | `SHR-PATIENT-ADJACENT` | Move to a restricted share or delete |
+| Share files copied to endpoint desktops | `endpoint/entrypoint.sh`, an `smbclient mget` loop | `EP-ADJACENT-EXPORT` | Stop the copy loop, delete the copies |
+| A project pinned to `node-ipc@10.1.1` | `scripts/seed-scenario.sh` writes a `package-lock.json` on `fd-frontdesk-01` | `SUPPLY-KNOWN-BAD-PACKAGE` | Remove the pin, rebuild the lockfile |
+| AI scribe sends encounter fields to a vendor with an unverified BAA | `clinic-ehr/app.py` `/scribe/run`, called by the seed script | `EHR-SCRIBE-NO-BAA` | Get a signed BAA or stop sending |
+| Public intake form with no stated retention | `clinic-ehr/app.py` `/intake`, called by the seed script | `EHR-PUBLIC-INTAKE` | Confirm TLS, retention, access |
+| A disabled service account left in the directory | `samba-dc/populate-domain.sh` (`svc-backup`) | `IDN-DISABLED-ACCOUNT` | Delete the account |
+
+## What is not planted
+
+These show up too. I did not aim at them.
+
+- `SG-IT` is an admin-equivalent group because `nmills` has to administer something. The collector flags it.
+- Password minimum length 10 is the value I set in `populate-domain.sh`. Maximum age 42 days is the Samba default. Both appear in the extended appendix.
+- Domain functional level 2008 R2 is the highest Samba AD supports.
+- SMB signing is not set in `smb.conf` (`server signing = default`). The collector flags that it is not explicitly required.
+- Enabled accounts that never logged on: the seeded users. Hidden by default as lab noise.
+
+## Things that are true by construction
+
+- **Desktop copies match the share files by hash.** The sync loop copies them, so they must match. The packet shows `= share copy` next to each hash. That is the lab working, not a clever detection.
+- **The front desk endpoint copies nothing.** Its user `lnguyen` has a temporary password, so the sync login fails with `NT_STATUS_LOGON_FAILURE`. `verify-boundaries.sh` tests that a temporary-password user cannot log in, so I left it.
+- **Kerberos fallback is not a failed login.** Each machine and Administrator tries Kerberos first and falls back to NTLM. The domain controller logs `NT_STATUS_PROTOCOL_UNREACHABLE` for the first try. The collector does not count these toward the "password failures" finding.
+- **"Patient-adjacent" is a filename match** on `patient|intake|insurance|schedule`. It is not content analysis.
+
+## Extended checks
+
+The collector also checks the password policy, share ACLs, privileged accounts and domain settings (SMB signing, LDAP, NTLM, krbtgt age). They produce more findings than a small lab needs. The packet hides them. Render with `--extended` to add an appendix:
+
+```bash
+python3 evidence/render_practice_snapshot.py --latest --extended
+```
+
+## The ledger
+
+Each run appends one line to `evidence/ledger.jsonl`. The line holds the SHA-256 of the snapshot file and the hash of the previous line. If someone edits a snapshot or an old line, `--verify-ledger` fails. The ledger is tamper-evident, not tamper-proof: someone who can rewrite the whole file can rebuild the chain.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `samba-dc/`, `clinic-ehr/`, `endpoint/`, `workstation-01/`, `frontdesk-01/`, `msp-jump-01/` | The lab containers |
+| `scripts/` | bootstrap, seed, run, verify-boundaries, teardown |
+| `evidence/practice_evidence/` | The collector, one module per section in `sections/` |
+| `evidence/practice_render/` | Rules table, packet HTML and CSS |
+| `tests/` | Unit tests. They need no Docker. A fake runner replays recorded command output. |

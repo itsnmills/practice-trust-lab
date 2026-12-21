@@ -46,7 +46,7 @@ In scope:
 
 Out of scope:
 
-- vulnerabilities in upstream Samba, Ubuntu, Alpine, Docker, or Bumblebee —
+- vulnerabilities in upstream Samba, Ubuntu, Alpine, Docker, or Bumblebee:
   report those to their projects;
 - the host Docker daemon and anything reachable only through root-equivalent
   Docker access (see the threat model);
@@ -60,17 +60,18 @@ The lab exists to produce real detections, so these are features, not
 vulnerabilities:
 
 - no MFA anywhere, including the admin-equivalent `SG-IT` group;
-- a weak-by-design password and lockout policy in the lab's domain;
+- a modest password policy (minimum length 10, 42-day maximum age);
 - patient-adjacent exports on a share readable by all clinical staff and copied
   to endpoint desktops;
 - AI-scribe transmissions to vendors with unverified BAA status;
 - a public web intake form with no modeled retention or TLS termination;
 - a planted shadow-IT app pinned to a known-compromised npm release;
 - credentials generated per clone and stored in the gitignored
-  `samba-dc/.env`, passed to containers through environment variables.
+  `samba-dc/.env`, mounted into containers as one shared compose secret, so
+  every endpoint can read the domain admin password.
 
-`docs/THREAT-MODEL.md` describes each one and how the evidence packet reports
-it. Do not report these as bugs; report a **failure to detect** them instead.
+`docs/HOW-IT-WORKS.md` and `docs/THREAT-MODEL.md` describe each one and how the
+packet reports it. Do not report these as bugs; report a **failure to detect** them instead.
 
 ## Known accepted risks
 

@@ -137,8 +137,8 @@ jobs:
           uv pip install -e ".[dev]"
       - name: Console-script entry style
         run: |
-          .venv/bin/velari-collect --help >/dev/null
-          .venv/bin/velari-render --help >/dev/null
+          .venv/bin/ptl-collect --help >/dev/null
+          .venv/bin/ptl-render --help >/dev/null
       - name: Legacy script entry style
         run: |
           python3 evidence/collect_practice_evidence.py --help >/dev/null
@@ -160,7 +160,6 @@ jobs:
               "practice_render/__init__.py",
               "practice_render/render.py",
               "practice_render/assets/packet.css",
-              "verify_evidence.py",
               "render_practice_snapshot.py",
           }
           missing = required - names
@@ -168,7 +167,7 @@ jobs:
           entry_points = [n for n in names if n.endswith(".dist-info/entry_points.txt")]
           assert entry_points, "wheel has no entry_points.txt"
           entry = zipfile.ZipFile(wheel).read(entry_points[0]).decode()
-          for script in ("velari-collect", "velari-render", "velari-verify"):
+          for script in ("ptl-collect", "ptl-render"):
               assert script in entry, entry
           print(f"wheel ok: {wheel} ({len(names)} files)")
           PY

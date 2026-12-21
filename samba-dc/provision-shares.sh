@@ -2,10 +2,10 @@
 # provision-shares.sh - build the file-share footprint inside samba-dc:
 # shared folders, AD-group based access, and synthetic clinic files.
 #
-# Everything here is synthetic. These shares exist so the lab can practice
-# the exact thing Velari reviews in real clinics: where patient-adjacent
-# data lives outside the EHR, who can reach it, and what evidence that
-# leaves behind.
+# Everything here is synthetic. These shares exist so the lab has something to
+# find: where patient-adjacent data lives outside the EHR, who can reach it,
+# and what evidence that leaves behind. The three CSV files are planted on
+# purpose.
 #
 # Run from the docker host:
 #   docker exec -i samba-dc bash -s < provision-shares.sh

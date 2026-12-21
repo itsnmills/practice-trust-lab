@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MillsLab Clinic Portal - synthetic EHR + patient intake for the Velari practice lab.
+"""MillsLab Clinic Portal - synthetic EHR + patient intake for the Practice Trust Lab.
 
 Every record is synthetic. The point is a realistic EHR-shaped data source and
 audit trail: patient records, a public intake form, and an "AI scribe" egress
@@ -343,7 +343,7 @@ def dashboard():
 <div class="card table-wrap"><table><tr><th scope="col">MRN</th><th scope="col">Name</th><th scope="col">DOB</th><th scope="col">Payer</th></tr>{rows}</table></div>
 <div class="card"><strong>What this lab demonstrates</strong>
 <p class="muted">Patient-adjacent data leaves this EHR through a public web intake form and an AI scribe
-integration. Velari's job in a real clinic: map those paths, verify vendor BAAs, and produce dated evidence.</p></div>"""
+integration. The lab's collector reads the log of these events, so each path shows up as evidence.</p></div>"""
     return page("Dashboard", body)
 
 
@@ -412,7 +412,7 @@ def audit_page():
     )
     body = f"""
 <h1>Access &amp; transmission log</h1>
-<p class="sub">Newest first. This is the kind of metadata-only evidence Velari reviews - no patient content.</p>
+<p class="sub">Newest first. This is the metadata-only log the collector reads. It holds no patient content.</p>
 <div class="card table-wrap"><table class="audit-table"><tr><th scope="col">Time (UTC)</th><th scope="col">Event</th><th scope="col">Detail</th><th scope="col">Remote</th></tr>
 {rows or '<tr><td colspan="4" class="muted">No events yet.</td></tr>'}</table></div>"""
     return page("Audit log", body)

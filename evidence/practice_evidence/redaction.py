@@ -10,9 +10,19 @@ Usage::
 
 Exit codes: ``0`` clean, ``1`` findings, ``2`` could not read a file.
 
-The scanner is intentionally conservative about what it reports, not clever:
-see ``docs/SCHEMA.md`` for the documented false-positive and false-negative
-limits.  Matched values are masked in output so running the scanner never
+The scanner is a shape detector, not a data-loss-prevention engine. It shows
+that the patterns below are absent, not that PHI is absent.
+
+Expect false positives: any dotted 3-2-4 number reads as an SSN; any NANP-shaped
+10-digit number outside 555-01xx reads as a phone; any email outside
+``millslab.internal`` is reported; 32+ hex or 40+ base64 strings outside a hash
+field (git SHAs, dashless UUIDs) read as tokens; ``/home/x`` examples are reported.
+
+Expect false negatives: names in free text or under unknown keys; dates of birth
+away from a DOB-named key; SSNs written with spaces; international phone formats;
+secrets split across lines or encoded; anything not in a known shape.
+
+Matched values are masked in output so running the scanner never
 reprints the suspected PHI to a terminal or CI log.
 """
 

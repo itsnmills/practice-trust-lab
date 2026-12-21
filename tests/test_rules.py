@@ -1,4 +1,4 @@
-"""The rules registry is the single source of truth for reviewer-facing fields."""
+"""The rules registry is the single source of truth for what the packet says about each finding."""
 
 import ast
 import re
@@ -10,6 +10,7 @@ from practice_evidence.sections import auth, ehr, endpoints, identity, shares, s
 from practice_render.rules import (
     DEFAULT_RULE,
     LEGACY_ORDER,
+    PLANTED,
     RULES,
     SEVERITY_ORDER,
     Cite,
@@ -23,12 +24,11 @@ RULE_FIELDS = {
     "rule_id",
     "group",
     "title",
-    "lane",
     "ask",
-    "proof",
-    "due",
-    "confidence",
+    "why",
     "severity",
+    "planted",
+    "extended",
     "hipaa",
     "legacy_matches",
 }
@@ -85,7 +85,9 @@ def test_every_rule_entry_has_all_fields():
         for name in RULE_FIELDS:
             assert hasattr(rule, name), f"{rule_id} missing {name}"
         assert rule.title is None or rule.title.strip(), rule_id
-        assert rule.lane and rule.ask and rule.proof and rule.due and rule.confidence, rule_id
+        assert rule.ask, rule_id
+        if rule.group != "other":
+            assert rule.why, f"{rule_id} needs a one-sentence why"
         assert rule.severity in SEVERITY_ORDER, rule_id
         assert rule.group in all_groups(), rule_id
 
@@ -177,3 +179,17 @@ def test_every_section_declared_rule_id_is_registered():
     declared = declared_rule_ids()
     assert len(declared) >= 40, "expected the section modules to emit their rule ids"
     assert declared <= set(RULES), f"unregistered rule ids: {sorted(declared - set(RULES))}"
+
+
+def test_planted_rules_are_core_rules_and_all_exist():
+    planted = {rule_id for rule_id, rule in RULES.items() if rule.planted}
+    assert planted == PLANTED
+    assert all(not RULES[rule_id].extended for rule_id in planted), "a planted weakness belongs in the main packet"
+
+
+def test_extra_detections_and_noise_rules_are_extended():
+    for rule in RULES.values():
+        if rule.group in {"policy", "acl", "svc", "priv", "hygiene"}:
+            assert rule.extended, rule.rule_id
+    assert RULES["IDN-DORMANT-ACCOUNT"].extended and RULES["AUTH-NONPASSWORD-FAILURE"].extended
+    assert not RULES["IDN-ADMIN-GROUP"].extended and not RULES["SUPPLY-KNOWN-BAD-PACKAGE"].extended

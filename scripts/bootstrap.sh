@@ -115,9 +115,10 @@ info "Done"
 cat <<'EOF'
 
 Next steps:
-  scripts/seed-scenario.sh       plant the shadow-IT app (supply-chain demo finding)
+  scripts/seed-scenario.sh       plant the supply-chain lockfile and the portal traffic
   scripts/verify-boundaries.sh   assert the documented access boundaries
-  scripts/run-evidence.sh        collect an evidence snapshot + render the packet
+  scripts/run-evidence.sh        collect an evidence snapshot and render the packet
+  (or run scripts/demo.sh to do the seed and evidence steps in one go)
 
 Then open: evidence/latest.html
 Tear down:  scripts/teardown.sh (add --dry-run to preview)

@@ -93,7 +93,8 @@ def test_cli_first_run_writes_snapshot_markdown_and_ledger(lab, capsys):
     assert snap["drift"]["status"] == "baseline"
 
     md = md_path.read_text(encoding="utf-8")
-    assert md.startswith("# Practice Snapshot - 2026-11-12")
+    # The CLI stamps the real wall clock, so compare against the snapshot, not a fixed date.
+    assert md.startswith(f"# Practice Snapshot - {snap['collected_at'][:10]}")
     assert "## Findings" in md
     assert "patient-adjacent data on file share" in md
     assert "_Synthetic lab data. No real patient information. Metadata-only evidence._" in md

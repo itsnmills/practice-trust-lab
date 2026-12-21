@@ -12,7 +12,8 @@ Public API
 ``validate_structurally(doc)``   schema validation only (no version policy)
 ``validate_instance(value, schema)``
 ``parse_version(text)``          -> (major, minor, patch) or None
-``migrate(doc)``                 0.2 -> 0.3; 0.3 and newer MINOR pass through
+``is_legacy_version(text)``      True for the old ``velari.practice-snapshot/0.2|0.3`` names
+``migrate(doc)``                 old names -> current; the current version passes through
 ``load_snapshot(path)``          read + migrate + validate; raises on errors
 ``SnapshotValidationError``      raised by :func:`load_snapshot`
 
@@ -38,10 +39,12 @@ from . import SCHEMA
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "data" / "practice-snapshot.schema.json"
 
-_VERSION_RE = re.compile(r"^velari\.practice-snapshot/(\d+)\.(\d+)(?:\.(\d+))?$")
-_CURRENT_MAJOR = 0
-_CURRENT_MINOR = 3
-_MIN_READABLE_MINOR = 2
+_VERSION_RE = re.compile(r"^practice-trust-lab\.snapshot/(\d+)(?:\.(\d+))?(?:\.(\d+))?$")
+# The lab used another name before the rename. Snapshots written under it have the
+# same structure, so they stay readable and migrate to the current name.
+_LEGACY_VERSION_RE = re.compile(r"^velari\.practice-snapshot/0\.[23](?:\.\d+)?$")
+_CURRENT_MAJOR = 1
+_CURRENT_MINOR = 0
 
 _METADATA_KEYWORDS = {"$schema", "$id", "title", "description", "$comment"}
 _SUPPORTED_KEYWORDS = _METADATA_KEYWORDS | {
@@ -85,13 +88,18 @@ class SnapshotValidationError(ValueError):
 
 
 def parse_version(text: Any) -> tuple[int, int, int] | None:
-    """Parse ``velari.practice-snapshot/MAJOR.MINOR[.PATCH]``; None if malformed."""
+    """Parse ``practice-trust-lab.snapshot/MAJOR[.MINOR[.PATCH]]``; None if malformed."""
     if not isinstance(text, str):
         return None
     match = _VERSION_RE.match(text)
     if not match:
         return None
-    return int(match.group(1)), int(match.group(2)), int(match.group(3) or 0)
+    return int(match.group(1)), int(match.group(2) or 0), int(match.group(3) or 0)
+
+
+def is_legacy_version(text: Any) -> bool:
+    """True for the pre-rename ``velari.practice-snapshot/0.2`` and ``0.3`` names."""
+    return isinstance(text, str) and bool(_LEGACY_VERSION_RE.match(text))
 
 
 @lru_cache(maxsize=1)
@@ -278,12 +286,15 @@ def _version_problems(doc: dict[str, Any]) -> tuple[list[Problem], bool]:
     raw = doc.get("schema")
     if not isinstance(raw, str):
         return [Problem("$.schema", "schema version must be a string", code="version")], False
+    if is_legacy_version(raw):
+        return [], True
     parsed = parse_version(raw)
     if parsed is None:
         return [
             Problem(
                 "$.schema",
-                "schema version must look like velari.practice-snapshot/MAJOR.MINOR",
+                "schema version must look like practice-trust-lab.snapshot/1 "
+                "(or the old velari.practice-snapshot/0.2 or 0.3)",
                 code="version",
             )
         ], False
@@ -293,14 +304,13 @@ def _version_problems(doc: dict[str, Any]) -> tuple[list[Problem], bool]:
             Problem(
                 "$.schema",
                 f"unsupported schema MAJOR {major}: this build reads "
-                f"velari.practice-snapshot/{_CURRENT_MAJOR}.x only; refusing to guess at "
+                f"practice-trust-lab.snapshot/{_CURRENT_MAJOR}.x only; refusing to guess at "
                 "breaking changes",
                 code="version_major",
             )
         ], False
-    problems: list[Problem] = []
     if minor > _CURRENT_MINOR:
-        problems.append(
+        return [
             Problem(
                 "$.schema",
                 f"newer MINOR version {major}.{minor} accepted with a warning; "
@@ -308,17 +318,8 @@ def _version_problems(doc: dict[str, Any]) -> tuple[list[Problem], bool]:
                 severity="warning",
                 code="version_minor_newer",
             )
-        )
-    elif minor < _MIN_READABLE_MINOR:
-        return [
-            Problem(
-                "$.schema",
-                f"unsupported old schema MINOR {minor}: the oldest readable version is "
-                f"{_CURRENT_MAJOR}.{_MIN_READABLE_MINOR}",
-                code="version_minor_old",
-            )
-        ], False
-    return problems, True
+        ], True
+    return [], True
 
 
 def validate_snapshot(doc: Any) -> list[Problem]:
@@ -343,30 +344,25 @@ def validate_snapshot(doc: Any) -> list[Problem]:
 def migrate(doc: dict[str, Any]) -> dict[str, Any]:
     """Return a copy of ``doc`` at the current schema version.
 
-    Today the only migration is 0.2 -> 0.3. It is a version stamp because every
-    0.3 addition is optional and additive; no field is renamed or removed.
-    Documents at 0.3 (or an unknown newer MINOR of major 0) pass through
-    unchanged. Unknown MAJOR and unreadably old MINOR versions raise ValueError.
+    The only migration is the rename: ``velari.practice-snapshot/0.2`` and ``0.3``
+    documents have the same structure, so only the version string changes. The
+    current version (and a newer MINOR of it) passes through unchanged. Anything
+    else raises ValueError.
     """
     if not isinstance(doc, dict):
         raise ValueError("snapshot must be a JSON object")
     raw = doc.get("schema")
+    migrated = copy.deepcopy(doc)
+    if is_legacy_version(raw):
+        migrated["schema"] = SCHEMA
+        return migrated
     parsed = parse_version(raw)
     if parsed is None:
         raise ValueError(f"missing or malformed schema version: {raw!r}")
-    major, minor, _patch = parsed
-    if major != _CURRENT_MAJOR:
+    if parsed[0] != _CURRENT_MAJOR:
         raise ValueError(
-            f"cannot migrate schema MAJOR {major}; this build reads velari.practice-snapshot/{_CURRENT_MAJOR}.x"
+            f"cannot migrate schema MAJOR {parsed[0]}; this build reads practice-trust-lab.snapshot/{_CURRENT_MAJOR}.x"
         )
-    if minor < _MIN_READABLE_MINOR:
-        raise ValueError(
-            f"cannot migrate schema {major}.{minor}; the oldest readable version is "
-            f"{_CURRENT_MAJOR}.{_MIN_READABLE_MINOR}"
-        )
-    migrated = copy.deepcopy(doc)
-    if minor < _CURRENT_MINOR:
-        migrated["schema"] = SCHEMA
     return migrated
 
 
@@ -395,7 +391,7 @@ def load_snapshot(path: str | Path) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Validate a Velari practice snapshot")
+    parser = argparse.ArgumentParser(description="Validate a Practice Trust Lab snapshot")
     parser.add_argument("snapshot", help="path to a snapshot JSON file")
     args = parser.parse_args(argv)
     try:

@@ -12,6 +12,12 @@ from ..runner import ERROR_PREFIX, sh
 AUTH_RE = re.compile(r"user \[(?P<dom>[^\]]+)\]\\(?:\[)?(?P<user>[^\s\]]+)\]?.*?status \[(?P<status>[^\]]+)\]")
 FAILURE_THRESHOLD = 5
 
+# The lab's own machine accounts and Administrator try Kerberos first and fall back
+# to NTLM. The DC logs each try as PROTOCOL_UNREACHABLE. That is not a password
+# failure, so it does not count toward the AUTH-FAILURES finding. It still shows
+# up in `failures` and `failure_reasons`.
+NOT_PASSWORD_FAILURES = {"NT_STATUS_PROTOCOL_UNREACHABLE"}
+
 
 def summarize(log_text: str, hours: int) -> dict[str, Any]:
     sect: dict[str, Any] = {
@@ -37,11 +43,12 @@ def summarize(log_text: str, hours: int) -> dict[str, Any]:
             sect["failure_reasons"][status] = sect["failure_reasons"].get(status, 0) + 1
 
     findings = []
-    if sect["failures"] >= FAILURE_THRESHOLD:
+    password_failures = sect["failures"] - sum(sect["failure_reasons"].get(r, 0) for r in NOT_PASSWORD_FAILURES)
+    if password_failures >= FAILURE_THRESHOLD:
         findings.append(
             Finding(
                 "medium",
-                f"{sect['failures']} auth failures in last {hours}h; check lockout source",
+                f"{password_failures} auth failures in last {hours}h; check lockout source",
                 rule_id="AUTH-FAILURES",
             )
         )

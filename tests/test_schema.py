@@ -62,9 +62,9 @@ def codes(problems: list[schema.Problem]) -> set[str]:
 # --------------------------------------------------------------------------
 
 
-def test_current_schema_version_is_0_3():
-    assert SCHEMA == "velari.practice-snapshot/0.3"
-    assert schema.parse_version(SCHEMA) == (0, 3, 0)
+def test_current_schema_version_is_1():
+    assert SCHEMA == "practice-trust-lab.snapshot/1"
+    assert schema.parse_version(SCHEMA) == (1, 0, 0)
 
 
 def test_committed_sample_validates(sample):
@@ -166,7 +166,7 @@ def test_optional_finding_fields_are_typed(sample):
 
 
 def test_newer_minor_validates_with_a_warning(sample):
-    doc = doc_at(sample, "velari.practice-snapshot/0.4")
+    doc = doc_at(sample, "practice-trust-lab.snapshot/1.1")
     doc["unknown_from_the_future"] = {"new": "section"}
     found = schema.validate_snapshot(doc)
     assert errors(found) == []
@@ -174,10 +174,10 @@ def test_newer_minor_validates_with_a_warning(sample):
 
 
 def test_unknown_major_is_rejected_with_a_clear_message(sample):
-    found = schema.validate_snapshot(doc_at(sample, "velari.practice-snapshot/1.0"))
+    found = schema.validate_snapshot(doc_at(sample, "practice-trust-lab.snapshot/2.0"))
     assert len(found) == 1
     assert found[0].code == "version_major"
-    assert "MAJOR 1" in found[0].message
+    assert "MAJOR 2" in found[0].message
     assert "refusing" in found[0].message
 
 
@@ -187,10 +187,18 @@ def test_malformed_version_is_rejected(sample):
     assert found[0].severity == "error"
 
 
-def test_too_old_minor_is_rejected(sample):
-    found = schema.validate_snapshot(doc_at(sample, "velari.practice-snapshot/0.1"))
-    assert len(found) == 1
-    assert found[0].code == "version_minor_old"
+@pytest.mark.parametrize("old", ["velari.practice-snapshot/0.1", "velari.practice-snapshot/0.4"])
+def test_unknown_old_names_are_rejected(sample, old):
+    found = schema.validate_snapshot(doc_at(sample, old))
+    assert codes(found) == {"version"}
+
+
+@pytest.mark.parametrize(
+    "old", ["velari.practice-snapshot/0.2", "velari.practice-snapshot/0.3", "velari.practice-snapshot/0.3.7"]
+)
+def test_old_velari_names_still_validate(sample, old):
+    assert schema.is_legacy_version(old)
+    assert schema.validate_snapshot(doc_at(sample, old)) == []
 
 
 def test_current_minor_has_no_version_warning(sample):
@@ -198,7 +206,7 @@ def test_current_minor_has_no_version_warning(sample):
 
 
 def test_patch_versions_are_structurally_compatible(sample):
-    assert errors(schema.validate_snapshot(doc_at(sample, "velari.practice-snapshot/0.3.7"))) == []
+    assert errors(schema.validate_snapshot(doc_at(sample, "practice-trust-lab.snapshot/1.0.7"))) == []
 
 
 # --------------------------------------------------------------------------
@@ -206,12 +214,13 @@ def test_patch_versions_are_structurally_compatible(sample):
 # --------------------------------------------------------------------------
 
 
-def test_migrate_0_2_to_0_3(sample):
-    legacy = doc_at(sample, "velari.practice-snapshot/0.2")
+@pytest.mark.parametrize("old", ["velari.practice-snapshot/0.2", "velari.practice-snapshot/0.3"])
+def test_migrate_old_name_to_current(sample, old):
+    legacy = doc_at(sample, old)
     migrated = schema.migrate(legacy)
-    assert migrated["schema"] == "velari.practice-snapshot/0.3"
+    assert migrated["schema"] == SCHEMA
     assert migrated is not legacy
-    assert legacy["schema"] == "velari.practice-snapshot/0.2", "input must not be mutated"
+    assert legacy["schema"] == old, "input must not be mutated"
     assert errors(schema.validate_snapshot(migrated)) == []
 
 
@@ -230,14 +239,14 @@ def test_migrate_preserves_sections_and_findings(sample):
 
 
 def test_migrate_passes_newer_minor_through(sample):
-    doc = doc_at(sample, "velari.practice-snapshot/0.5")
+    doc = doc_at(sample, "practice-trust-lab.snapshot/1.5")
     migrated = schema.migrate(doc)
-    assert migrated["schema"] == "velari.practice-snapshot/0.5"
+    assert migrated["schema"] == "practice-trust-lab.snapshot/1.5"
 
 
 @pytest.mark.parametrize(
     "version",
-    ["velari.practice-snapshot/1.0", "velari.practice-snapshot/0.1", "not-a-version", None],
+    ["practice-trust-lab.snapshot/2", "velari.practice-snapshot/0.1", "not-a-version", None],
 )
 def test_migrate_rejects_unreadable_versions(sample, version):
     doc = doc_at(sample, version)
@@ -267,12 +276,12 @@ def test_load_snapshot_raises_on_invalid(tmp_path):
 
 
 def test_load_snapshot_warns_on_newer_minor(sample, tmp_path):
-    doc = doc_at(sample, "velari.practice-snapshot/0.9")
+    doc = doc_at(sample, "practice-trust-lab.snapshot/1.9")
     path = tmp_path / "future.json"
     path.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.warns(UserWarning, match="newer MINOR"):
         loaded = schema.load_snapshot(path)
-    assert loaded["schema"] == "velari.practice-snapshot/0.9"
+    assert loaded["schema"] == "practice-trust-lab.snapshot/1.9"
 
 
 def test_collector_validate_flag(sample, tmp_path, capsys):
@@ -364,7 +373,7 @@ def test_stdlib_validator_agrees_with_jsonschema(sample):
         sample,
         doc_at(sample, SCHEMA),
         optional,
-        doc_at(sample, "velari.practice-snapshot/0.4"),
+        doc_at(sample, "practice-trust-lab.snapshot/1.1"),
         bad_severity,
         missing,
         bad_hash,
@@ -398,3 +407,28 @@ def test_freshly_built_snapshot_validates(tmp_path, monkeypatch):
     assert doc["schema"] == SCHEMA
     assert "policy" in doc and "acls" in doc and "privilege" in doc and "hygiene" in doc
     assert errors(schema.validate_snapshot(doc)) == []
+
+
+def test_incomplete_supply_chain_scan_is_a_section_error(tmp_path, monkeypatch):
+    sys.path.insert(0, str(ROOT / "tests" / "e2e"))
+    from practice_evidence import snapshot
+    from practice_evidence.runner import use_runner
+    from practice_evidence.sections import supply_chain
+    from practice_render.sections import supporting_section
+    from support import NOW, FakeLab
+
+    lab = FakeLab(tmp_path, monkeypatch)
+    lab.set_ehr("run1")
+    detail = "1 lockfile(s) not checked: app/package-lock.json (invalid JSON)"
+    monkeypatch.setattr(
+        supply_chain,
+        "collect",
+        lambda: {"scanner": "builtin-lockfile", "status": "error", "detail": detail, "findings": []},
+    )
+    with use_runner(lab.runner("run1")):
+        doc = snapshot.build(NOW, hours=24)
+
+    assert doc["section_errors"]["supply_chain"] == detail
+    html = supporting_section(doc)
+    assert "Scan incomplete" in html
+    assert "No known-bad packages found" not in html

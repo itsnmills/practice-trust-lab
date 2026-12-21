@@ -1,8 +1,21 @@
-"""Supply chain: optional Bumblebee package-exposure scan."""
+"""Supply chain: look for known-bad npm packages in lockfiles on the endpoints.
+
+Two scanners can produce this section:
+
+* The built-in check (default). It reads ``package-lock.json`` files under the
+  endpoint home folders and compares each pinned version with ``KNOWN_BAD`` below.
+  It needs no extra tools.
+* Bumblebee (optional). If a checkout is found at ``BUMBLEBEE_DIR``, the section
+  uses its catalogs instead. See the README.
+
+The built-in list is short on purpose. It is a teaching list, not a threat feed.
+"""
 
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 from typing import Any
 
 from ..config import BUMBLEBEE_DIR, EVIDENCE_DIR, LAB_ROOT, SCAN_ROOTS
@@ -11,6 +24,20 @@ from ..runner import ERROR_PREFIX, sh
 
 BIN = BUMBLEBEE_DIR / "bin" / "bumblebee"
 CATALOGS = BUMBLEBEE_DIR / "catalogs" / "vendor" / "bumblebee"
+
+# (package, version) -> what it is. Each line is checked against a primary source.
+KNOWN_BAD: dict[tuple[str, str], str] = {
+    ("node-ipc", "10.1.1"): (
+        "node-ipc 10.1.1: 2022 protestware release that overwrote files on machines "
+        "geolocated to Russia or Belarus (CVE-2022-23812, GHSA-97m3-w2cp-4xx6)"
+    ),
+    ("node-ipc", "10.1.2"): (
+        "node-ipc 10.1.2: 2022 protestware release, same payload as 10.1.1 (CVE-2022-23812, GHSA-97m3-w2cp-4xx6)"
+    ),
+}
+
+LOCKFILE = "package-lock.json"
+MAX_LOCKFILE_BYTES = 5_000_000
 
 
 def map_severity(raw: str) -> str:
@@ -24,7 +51,27 @@ def _relative(raw: Any, lab_root: str) -> Any:
     return raw
 
 
+def _bad_finding(
+    package: str, version: str, ecosystem: str, project: str, source_file: str, catalog: Any, severity: str = "high"
+) -> Finding:
+    return Finding(
+        severity,
+        f"Known-compromised package {package}@{version} ({ecosystem}) in {project}",
+        rule_id="SUPPLY-KNOWN-BAD-PACKAGE",
+        subject=package,
+        extra={
+            "package": package,
+            "version": version,
+            "ecosystem": ecosystem,
+            "catalog": catalog,
+            "project": project,
+            "source_file": source_file,
+        },
+    )
+
+
 def parse_findings(raw: str, lab_root: str = str(LAB_ROOT)) -> list[Finding]:
+    """Turn Bumblebee JSONL output into findings."""
     out = []
     for line in raw.splitlines():
         try:
@@ -33,37 +80,91 @@ def parse_findings(raw: str, lab_root: str = str(LAB_ROOT)) -> list[Finding]:
             continue
         if not isinstance(rec, dict) or rec.get("record_type") != "finding":
             continue
-        proj = _relative(rec.get("project_path") or "", lab_root)
         out.append(
-            Finding(
-                map_severity(rec.get("severity", "medium")),
-                f"Known-compromised package {rec.get('package_name')}@{rec.get('version')} "
-                f"({rec.get('ecosystem')}) in {proj}",
-                rule_id="SUPPLY-KNOWN-BAD-PACKAGE",
-                subject=rec.get("package_name"),
-                extra={
-                    "package": rec.get("package_name"),
-                    "version": rec.get("version"),
-                    "ecosystem": rec.get("ecosystem"),
-                    "catalog": rec.get("catalog_name"),
-                    "project": proj,
-                    "source_file": _relative(rec.get("source_file"), lab_root),
-                },
+            _bad_finding(
+                str(rec.get("package_name")),
+                str(rec.get("version")),
+                str(rec.get("ecosystem")),
+                _relative(rec.get("project_path") or "", lab_root),
+                _relative(rec.get("source_file"), lab_root),
+                rec.get("catalog_name"),
+                severity=map_severity(rec.get("severity", "medium")),
             )
         )
     return out
 
 
-def skipped(detail: str | None = None) -> dict[str, Any]:
-    return {"scanner": "bumblebee", "status": "skipped", "findings": [], "detail": detail}
+def _locked_versions(lock: dict[str, Any]) -> set[tuple[str, str]]:
+    """Every (name, version) pinned in a package-lock.json, v1 or v2/v3."""
+    found: set[tuple[str, str]] = set()
+    for path, meta in (lock.get("packages") or {}).items():
+        if not path or not isinstance(meta, dict) or "version" not in meta:
+            continue
+        name = path.rsplit("node_modules/", 1)[-1]
+        found.add((name, str(meta["version"])))
+
+    def walk(deps: Any) -> None:
+        if not isinstance(deps, dict):
+            return
+        for name, meta in deps.items():
+            if isinstance(meta, dict):
+                if "version" in meta:
+                    found.add((name, str(meta["version"])))
+                walk(meta.get("dependencies"))
+
+    walk(lock.get("dependencies"))
+    return found
 
 
-def collect(timeout: int = 180) -> dict[str, Any]:
-    if not BIN.exists():
-        return skipped("bumblebee binary not installed")
+def scan_lockfiles(roots: list[Path], lab_root: str = str(LAB_ROOT), unread: list[str] | None = None) -> list[Finding]:
+    """Built-in scan: find lockfiles under each root and flag pins that are in KNOWN_BAD.
+
+    A lockfile that is too large, unreadable or not a JSON object is not checked. Its
+    relative path and the reason are appended to ``unread`` so the caller can report
+    the gap instead of a clean result.
+    """
+    findings: list[Finding] = []
+    for root in roots:
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = sorted(d for d in dirnames if d != "node_modules")
+            if LOCKFILE not in filenames:
+                continue
+            lockfile = Path(dirpath) / LOCKFILE
+            rel = _relative(str(lockfile), lab_root)
+            try:
+                if lockfile.stat().st_size > MAX_LOCKFILE_BYTES:
+                    if unread is not None:
+                        unread.append(f"{rel} (too large)")
+                    continue
+                lock = json.loads(lockfile.read_text(encoding="utf-8"))
+            except OSError:
+                if unread is not None:
+                    unread.append(f"{rel} (unreadable)")
+                continue
+            except ValueError:
+                if unread is not None:
+                    unread.append(f"{rel} (invalid JSON)")
+                continue
+            if not isinstance(lock, dict):
+                if unread is not None:
+                    unread.append(f"{rel} (not a JSON object)")
+                continue
+            project = _relative(dirpath, lab_root)
+            for name, version in sorted(_locked_versions(lock)):
+                catalog = KNOWN_BAD.get((name, version))
+                if catalog:
+                    findings.append(_bad_finding(name, version, "npm", project, rel, catalog))
+    return findings
+
+
+def skipped(detail: str | None = None, scanner: str = "builtin-lockfile") -> dict[str, Any]:
+    return {"scanner": scanner, "status": "skipped", "findings": [], "detail": detail}
+
+
+def _collect_bumblebee(timeout: int) -> dict[str, Any]:
     catalog_files = [p for p in CATALOGS.glob("*.json") if p.name != "sync-manifest.json"]
     if not catalog_files:
-        return skipped("no exposure catalogs found")
+        return skipped("no exposure catalogs found", scanner="bumblebee")
     merged = EVIDENCE_DIR / ".catalogs"
     merged.mkdir(exist_ok=True)
     for stale in merged.glob("*.json"):
@@ -77,10 +178,32 @@ def collect(timeout: int = 180) -> dict[str, Any]:
     cmd += ["--exposure-catalog", str(merged)]
     raw = sh(cmd, timeout=timeout)
     if raw.startswith(ERROR_PREFIX):
-        return {**skipped(raw[:200]), "status": "error"}
+        return {**skipped(raw[:200], scanner="bumblebee"), "status": "error"}
     return {
         "scanner": "bumblebee",
         "status": "complete",
         "detail": None,
         "findings": dump_findings(parse_findings(raw)),
     }
+
+
+def collect_builtin(roots: list[Path], lab_root: str = str(LAB_ROOT)) -> dict[str, Any]:
+    """Run the built-in lockfile scan. Any lockfile it could not check makes the status "error"."""
+    unread: list[str] = []
+    findings = dump_findings(scan_lockfiles(roots, lab_root, unread))
+    detail = None
+    if unread:
+        shown = ", ".join(unread[:5]) + (f", and {len(unread) - 5} more" if len(unread) > 5 else "")
+        detail = f"{len(unread)} lockfile(s) not checked: {shown}"
+    return {
+        "scanner": "builtin-lockfile",
+        "status": "error" if unread else "complete",
+        "detail": detail,
+        "findings": findings,
+    }
+
+
+def collect(timeout: int = 180) -> dict[str, Any]:
+    if BIN.exists():
+        return _collect_bumblebee(timeout)
+    return collect_builtin(SCAN_ROOTS)
