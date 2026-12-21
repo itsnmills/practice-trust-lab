@@ -87,22 +87,24 @@ def _name(sid: str, names: dict[str, str]) -> str:
 def readers(sddl: str) -> set[str]:
     """SIDs, other than administrators, that a folder ACL lets read.
 
+    Windows reads the entries in order, so for each SID the first entry that covers read
+    decides. An explicit allow therefore wins over a deny inherited after it.
+
     Raises ``ValueError`` when the ACL is missing or has an access mask that cannot be
     parsed, so the caller reports a gap instead of guessing.
     """
     parsed = parse_sddl(sddl)
     if parsed["null_dacl"] or parsed["dacl_flags"] == "absent":
         return {EVERYONE}
-    allowed: set[str] = set()
-    denied: set[str] = set()
+    decided: dict[str, bool] = {}
     for ace in parsed["aces"]:
         if ace["type"] not in ("allow", "deny"):
             continue
         if ace["mask"] is None:
             raise ValueError("unrecognized access mask")
         if ace["mask"] & _READ_BITS:
-            (allowed if ace["type"] == "allow" else denied).add(ace["sid"])
-    return {sid for sid in allowed - denied if not _is_admin(sid)}
+            decided.setdefault(ace["sid"], ace["type"] == "allow")
+    return {sid for sid, allow in decided.items() if allow and not _is_admin(sid)}
 
 
 def cross_site_findings(

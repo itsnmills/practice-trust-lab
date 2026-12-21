@@ -82,9 +82,16 @@ def test_everyone_null_dacl_and_domain_users_count_as_readers():
     assert [f["principal"] for f in out["findings"]] == ["Domain Users"]
 
 
-def test_write_only_and_denied_entries_do_not_count_as_read():
+def test_write_only_entries_do_not_count_as_read():
     assert sites.readers(acl(FRONT, mask="0x2")) == set()
-    assert sites.readers(acl(FRONT, extra=f"(D;OICI;0x1200a9;;;{FRONT})")) == set()
+
+
+def test_the_first_entry_that_covers_read_decides():
+    allow, deny = f"(A;OICI;0x1200a9;;;{FRONT})", f"(D;OICIID;0x1200a9;;;{FRONT})"
+    assert sites.readers(f"O:LAG:LAD:PAI{deny}{allow}") == set()
+    assert sites.readers(f"O:LAG:LAD:AI{allow}{deny}") == {FRONT}
+    write_deny = f"(D;OICI;0x2;;;{FRONT})"
+    assert sites.readers(f"O:LAG:LAD:PAI{write_deny}{allow}") == {FRONT}
 
 
 @pytest.mark.parametrize("bad", [None, "garbage", acl(FRONT, mask="??")])
