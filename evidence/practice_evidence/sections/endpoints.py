@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -83,9 +84,15 @@ def host_findings(spec: dict[str, str], copies: list[dict[str, Any]]) -> list[Fi
 
 
 def collect() -> dict[str, Any]:
-    hosts, findings = [], []
+    hosts: list[dict[str, Any]] = []
+    findings: list[Finding] = []
+    gaps: list[str] = []
     for spec in ENDPOINTS:
-        copies = scan_copies(LAB_ROOT / spec["dir"] / "home" / "Desktop" / "incoming")
+        desktop = LAB_ROOT / spec["dir"] / "home" / "Desktop" / "incoming"
+        # glob() skips a folder it cannot open, so test it first: no copies must mean "looked, none there".
+        if not desktop.is_dir() or not os.access(desktop, os.R_OK | os.X_OK):
+            gaps.append(f"{spec['name']} desktop folder could not be read")
+        copies = scan_copies(desktop)
         hosts.append(
             {
                 "name": spec["name"],
@@ -95,4 +102,9 @@ def collect() -> dict[str, Any]:
             }
         )
         findings += host_findings(spec, copies)
-    return {"hosts": hosts, "findings": dump_findings(findings)}
+    return {
+        "status": "error" if gaps else "complete",
+        "detail": "; ".join(gaps) or None,
+        "hosts": hosts,
+        "findings": dump_findings(findings),
+    }

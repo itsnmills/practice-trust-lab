@@ -6,7 +6,7 @@ The lab is a fake clinic with weaknesses I planted. A read-only collector finds 
 
 ```mermaid
 flowchart LR
-  DC["samba-dc<br/>AD domain + 3 shares"] -->|"sync loop, every 300 s"| EP["3 endpoints<br/>ws-clinical-01, fd-frontdesk-01, msp-jump-01"]
+  DC["samba-dc<br/>AD domain + 4 shares"] -->|"sync loop, every 300 s"| EP["3 endpoints<br/>ws-clinical-01, fd-frontdesk-01, msp-jump-01"]
   EHR["clinic-ehr<br/>mock EHR + audit log"]
   DC --> COL
   EP --> COL
@@ -24,7 +24,7 @@ flowchart LR
 2. Write `samba-dc/.env` with random passwords (mode 0600, not in git).
 3. Start `samba-dc` and wait until it is healthy.
 4. Run `populate-domain.sh`: OUs, groups, users, lockout policy.
-5. Run `provision-shares.sh`: the three shares and the synthetic CSV files.
+5. Run `provision-shares.sh`: the four shares, the synthetic CSV files, and the per-site daily exports.
 6. Start `clinic-ehr`.
 7. Start the three endpoints. Each one joins the domain, then starts its sync loop.
 
@@ -42,6 +42,8 @@ I built these on purpose. The packet tags them "Planted".
 | AI scribe sends encounter fields to a vendor with an unverified BAA | `clinic-ehr/app.py` `/scribe/run`, called by the seed script | `EHR-SCRIBE-NO-BAA` | Get a signed BAA or stop sending |
 | Public intake form with no stated retention | `clinic-ehr/app.py` `/intake`, called by the seed script | `EHR-PUBLIC-INTAKE` | Confirm TLS, retention, access |
 | A disabled service account left in the directory | `samba-dc/populate-domain.sh` (`svc-backup`) | `IDN-DISABLED-ACCOUNT` | Delete the account |
+| Three sites (`site-main`, `site-northside`, `site-school`) export daily to one `BillingExports` share, and `SG-FrontOffice` can read every site folder | `samba-dc/provision-shares.sh` | `SITE-CROSS-SITE-READ` | One group per site folder |
+| Daily exports 95 and 120 days old, past the 30-day retention window | `samba-dc/provision-shares.sh` (dates relative to build day) | `SITE-EXPORT-RETENTION` | Set a retention rule, delete old exports, record the deletion |
 
 ## What is not planted
 
@@ -58,6 +60,8 @@ These show up too. I did not aim at them.
 - **Desktop copies match the share files by hash.** The sync loop copies them, so they must match. The packet shows `= share copy` next to each hash. That is the lab working, not a clever detection.
 - **The front desk endpoint copies nothing.** Its user `lnguyen` has a temporary password, so the sync login fails with `NT_STATUS_LOGON_FAILURE`. `verify-boundaries.sh` tests that a temporary-password user cannot log in, so I left it.
 - **Kerberos fallback is not a failed login.** Each machine and Administrator tries Kerberos first and falls back to NTLM. The domain controller logs `NT_STATUS_PROTOCOL_UNREACHABLE` for the first try. The collector does not count these toward the "password failures" finding.
+- **Cross-site read comes from the ACLs, not from a login.** The collector lists who each site folder lets read, then flags any group that reaches two or more. Administrators and groups named in `central_readers` are left out. It does not expand nested groups or read the ACLs of single files.
+- **Export age comes from the file name** (`encounters-2026-09-17.csv`), not from file times, so a copy or restore does not reset it. A file with no date in its name is reported as `SITE-EXPORT-UNDATED`.
 - **"Patient-adjacent" is a filename match** on `patient|intake|insurance|schedule`. It is not content analysis.
 
 ## Extended checks
@@ -67,6 +71,10 @@ The collector also checks the password policy, share ACLs, privileged accounts a
 ```bash
 python3 evidence/render_practice_snapshot.py --latest --extended
 ```
+
+## When a check cannot run
+
+A section that could not read its source says so. The packet gets a row that starts with the section name and "section failed", `section_errors` in the snapshot names what was not read, and `--strict` exits 3. So an empty section means the collector looked and found nothing. `tests/test_gaps.py` holds every section to that.
 
 ## The ledger
 

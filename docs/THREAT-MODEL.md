@@ -9,7 +9,7 @@ covered in [LAB-SECURITY.md](LAB-SECURITY.md).
 
 ## Planted weaknesses (the point of the lab)
 
-The full table, with fixes, is in [HOW-IT-WORKS.md](HOW-IT-WORKS.md). In short: patient-adjacent files on shares, copies of them on endpoint desktops, a project pinned to `node-ipc@10.1.1`, an AI scribe with an unverified BAA, a public intake form, and a disabled service account left in place. The packet tags each of these "Planted".
+The full table, with fixes, is in [HOW-IT-WORKS.md](HOW-IT-WORKS.md). In short: patient-adjacent files on shares, copies of them on endpoint desktops, a project pinned to `node-ipc@10.1.1`, an AI scribe with an unverified BAA, a public intake form, a disabled service account left in place, and a multi-site billing share where one group reads every site's daily exports and old exports are never deleted. The packet tags each of these "Planted".
 
 ## What the collector is trusted to do
 

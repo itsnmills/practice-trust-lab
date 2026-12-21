@@ -5,7 +5,8 @@
 # Everything here is synthetic. These shares exist so the lab has something to
 # find: where patient-adjacent data lives outside the EHR, who can reach it,
 # and what evidence that leaves behind. The three CSV files are planted on
-# purpose.
+# purpose, and so is the multi-site BillingExports share (one group on every
+# site folder, and daily exports kept for months).
 #
 # Run from the docker host:
 #   docker exec -i samba-dc bash -s < provision-shares.sh
@@ -35,6 +36,7 @@ EOF
 }
 
 mkdir -p "$ROOT"/clinical "$ROOT"/frontoffice "$ROOT"/it
+mkdir -p "$ROOT"/billing-exports/site-main "$ROOT"/billing-exports/site-northside "$ROOT"/billing-exports/site-school
 # NOTE: filesystem access is set with NT ACLs (see apply_acls below). An earlier
 # version ran `chgrp "MILLSLAB\\DL-ClinicalShare-RW"`, which always failed (the name
 # does not resolve to a gid here) and was hidden by `|| true`, leaving every share
@@ -43,6 +45,7 @@ mkdir -p "$ROOT"/clinical "$ROOT"/frontoffice "$ROOT"/it
 add_share "ClinicalShare"     clinical     "@DL-ClinicalShare-RW"
 add_share "FrontOfficeShare"  frontoffice  "@SG-FrontOffice @SG-IT"
 add_share "ITShare"           it           "@SG-IT"
+add_share "BillingExports"    billing-exports "@SG-FrontOffice"
 
 # Upgrade path: earlier versions wrote `force group = <group>` into every share.
 # Samba adds a forced group to every connecting user's token, which silently
@@ -105,6 +108,30 @@ Backup runbook (draft)
 - TODO: verify restore test evidence quarterly
 EOF
 
+# --- Multi-site daily exports (planted) -------------------------------------
+# A health center with several sites: each site's front desk drops a daily
+# encounter export into its own folder on one central share for the billing
+# office. Planted: (1) one front desk group gets access to every site folder below,
+# so a login at one site reads every site's exports; (2) old exports are never
+# deleted. Dates are relative to the day the lab is built, so the 95- and
+# 120-day-old files are always past the collector's 30-day retention window.
+seed_export() { # seed_export <site> <days-ago>
+  local day
+  day="$(date -u -d "-$2 days" +%F)"
+  seed "$ROOT/billing-exports/$1/encounters-$day.csv" <<EOF
+# SYNTHETIC LAB DATA - not real patients
+site,encounter_date,mrn,visit_type,payer,charge_status
+$1,$day,SYN-2$2,office visit,Acme Health Plan,ready
+$1,$day,SYN-3$2,follow-up,Beacon Mutual,hold
+EOF
+}
+# Clear the last build's exports first. Names are dated, so a rerun on a later day
+# would otherwise add a second set.
+rm -f "$ROOT"/billing-exports/site-*/encounters-*.csv
+for days in 1 2 95 120; do seed_export site-main "$days"; done
+for days in 1 2 95; do seed_export site-northside "$days"; done
+for days in 1 2; do seed_export site-school "$days"; done
+
 # --- Filesystem ACLs (least privilege, AGDLP) --------------------------------
 # Defense in depth: the smb.conf `valid users` gate is not the only control. Each
 # share directory grants full control to the local Administrator and
@@ -138,6 +165,9 @@ apply_acls "$ROOT/clinical"    DL-ClinicalShare-RW
 # relies on there being no `force group` on the share (see the upgrade note above).
 apply_acls "$ROOT/frontoffice" SG-FrontOffice SG-IT:r
 apply_acls "$ROOT/it"          SG-IT
+# Planted: one group on the share root, inherited unchanged by every site folder.
+# The fix is one group per site (for example SG-Site-Main) on each site folder.
+apply_acls "$ROOT/billing-exports" SG-FrontOffice
 
 # --- Reload samba ---------------------------------------------------------
 smbcontrol all reload-config >/dev/null

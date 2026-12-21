@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 EVIDENCE_DIR = Path(__file__).resolve().parent.parent
 LAB_ROOT = EVIDENCE_DIR.parent
@@ -28,7 +29,19 @@ SHARE_ACCESS_MODEL = {
     "ClinicalShare": {"allow": {"DL-ClinicalShare-RW"}, "write": {"DL-ClinicalShare-RW"}},
     "FrontOfficeShare": {"allow": {"SG-FrontOffice", "SG-IT"}, "write": {"SG-FrontOffice"}},
     "ITShare": {"allow": {"SG-IT"}, "write": {"SG-IT"}},
+    # Central billing share with one folder per site. Front desk staff at every
+    # site may write here; the sites section checks that each site's folder is
+    # not readable from every other site.
+    "BillingExports": {"allow": {"SG-FrontOffice"}, "write": {"SG-FrontOffice"}},
 }
+
+# Shares that hold per-site export folders (site-<name>/). ``central_readers`` names
+# groups meant to read every site, such as a billing office group. The lab has none.
+MULTI_SITE_SHARES: dict[str, dict[str, Any]] = {
+    "BillingExports": {"path": "/srv/samba/shares/billing-exports", "central_readers": set()},
+}
+# How long a dated export may stay before the sites section flags it.
+EXPORT_RETENTION_DAYS = 30
 
 # Domain hygiene baselines.  Samba AD caps the functional level at 2008 R2, so
 # the lab is expected to report this one by design.

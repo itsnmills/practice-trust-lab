@@ -39,6 +39,9 @@ GROUP_ORDER = [
     "scribe",
     "endpoint",
     "shares",
+    "sites",
+    "retention",
+    "undated",
     "intake",
     "auth",
     "admin",
@@ -56,7 +59,22 @@ GROUP_ORDER = [
 
 # Groups that collapse multiple findings into one row.
 CONSOLIDATED_GROUPS = frozenset(
-    {"supply", "scribe", "endpoint", "shares", "intake", "auth", "admin", "priv", "dormant", "disabled", "cached"}
+    {
+        "supply",
+        "scribe",
+        "endpoint",
+        "shares",
+        "sites",
+        "retention",
+        "undated",
+        "intake",
+        "auth",
+        "admin",
+        "priv",
+        "dormant",
+        "disabled",
+        "cached",
+    }
 )
 
 
@@ -93,6 +111,9 @@ HIPAA_BY_GROUP: dict[str, tuple[Cite, ...]] = {
     "scribe": (BA_ARRANGEMENTS, BA_DISCLOSURE),
     "endpoint": (DEVICE_MEDIA, ACCESS_CONTROL, ENCRYPTION),
     "shares": (ACCESS_CONTROL, MIN_NECESSARY),
+    "sites": (ACCESS_CONTROL, MIN_NECESSARY),
+    "retention": (MIN_NECESSARY, DEVICE_MEDIA),
+    "undated": (MIN_NECESSARY, DEVICE_MEDIA),
     "intake": (TRANSMISSION, ACCESS_CONTROL),
     "auth": (LOGIN_MONITORING, AUDIT_CONTROLS, ACTIVITY_REVIEW),
     "admin": (AUTHENTICATION, ACCESS_MGMT),
@@ -147,6 +168,8 @@ PLANTED = frozenset(
         "IDN-DISABLED-ACCOUNT",  # svc-backup is created disabled
         "EHR-SCRIBE-NO-BAA",  # clinic-ehr scribe endpoint
         "EHR-PUBLIC-INTAKE",  # clinic-ehr public intake form
+        "SITE-CROSS-SITE-READ",  # provision-shares.sh: one group on every site folder
+        "SITE-EXPORT-RETENTION",  # provision-shares.sh seeds 95- and 120-day-old exports
     }
 )
 
@@ -192,6 +215,30 @@ RULES: dict[str, Rule] = {
             why="Files named like patient exports sit on a general file share, outside the EHR's audit trail.",
             severity="high",
             legacy_matches=("patient-adjacent data on file share",),
+        ),
+        _rule(
+            "SITE-CROSS-SITE-READ",
+            "sites",
+            title="One group can read more than one site's exports",
+            ask="Give each site folder its own group, so a site's front desk sees only its own exports.",
+            why="A front desk login at one site can open another site's patient exports.",
+            severity="high",
+        ),
+        _rule(
+            "SITE-EXPORT-RETENTION",
+            "retention",
+            title="Old daily exports kept on the billing share",
+            ask="Set a retention rule for daily exports, delete the old ones, and record the deletion.",
+            why="Every day kept is another copy of patient-adjacent data outside the EHR with no reason to exist.",
+            severity="medium",
+        ),
+        _rule(
+            "SITE-EXPORT-UNDATED",
+            "undated",
+            title="Billing share files with no date in the name",
+            ask="Name exports with their date, or check the age of these files by hand.",
+            why="Without a date the retention check cannot tell how long a file has been kept.",
+            severity="low",
         ),
         _rule(
             "EHR-PUBLIC-INTAKE",

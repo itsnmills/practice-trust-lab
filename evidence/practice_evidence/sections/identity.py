@@ -89,18 +89,32 @@ def user_findings(entry: dict[str, Any]) -> list[Finding]:
 
 
 def collect() -> dict[str, Any]:
-    policy = parse_key_value(dexec(["samba-tool", "domain", "passwordsettings", "show"]))
+    gaps: list[str] = []
+
+    def read(cmd: list[str], what: str) -> str | None:
+        raw = dexec(cmd)
+        if raw.startswith(ERROR_PREFIX):
+            gaps.append(f"{what} could not be read")
+            return None
+        return raw
+
+    policy = parse_key_value(read(["samba-tool", "domain", "passwordsettings", "show"], "password policy") or "")
     now = datetime.now(timezone.utc)
+
     users, findings = [], []
-    for sam in parse_user_list(dexec(["samba-tool", "user", "list"])):
-        entry = classify_user(sam, parse_key_value(dexec(["samba-tool", "user", "show", sam])), now)
+    for sam in parse_user_list(read(["samba-tool", "user", "list"], "user list") or ""):
+        attrs = read(["samba-tool", "user", "show", sam], f"account {sam}")
+        if attrs is None:
+            continue  # an unread account is a gap, not an enabled account that never logged on
+        entry = classify_user(sam, parse_key_value(attrs), now)
         users.append(entry)
         findings += user_findings(entry)
 
     groups = {}
     for group in PRIVILEGED_GROUPS:
-        members = dexec(["samba-tool", "group", "listmembers", group]).splitlines()
-        groups[group] = [m.strip() for m in members if m.strip()]
+        members = read(["samba-tool", "group", "listmembers", group], f"{group} members")
+        if members is not None:
+            groups[group] = [m.strip() for m in members.splitlines() if m.strip()]
     if groups.get("SG-IT"):
         findings.append(
             Finding(
@@ -111,6 +125,8 @@ def collect() -> dict[str, Any]:
             )
         )
     return {
+        "status": "error" if gaps else "complete",
+        "detail": "; ".join(gaps) or None,
         "password_policy": policy,
         "users": users,
         "privileged_groups": groups,

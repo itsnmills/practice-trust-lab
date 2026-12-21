@@ -4,6 +4,16 @@ Changes to Practice Trust Lab, newest first. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+### Added
+
+- **Multi-site scenario.** A `BillingExports` share with one folder per site (`site-main`, `site-northside`, `site-school`), each holding daily encounter exports. Planted: one front desk group can read every site folder, and some exports are 95 and 120 days old. A new `sites` section reports `SITE-CROSS-SITE-READ`, `SITE-EXPORT-RETENTION` and `SITE-EXPORT-UNDATED`, using only commands already on the allowlist.
+
+### Fixed
+
+- **A check that could not run no longer looks like a clean result.** Every section now reports what it could not read as a section error. Before this, a failed command could leave the share section with no findings, record error text as a member of `SG-IT`, or list an unread account as one that never logged on.
+- **The supply-chain scan reports folders it could not open**, and the packet shows an incomplete scan even when it also lists a bad package.
+- **`docs/ARCHITECTURE.md` was committed empty.** It is rewritten to match the current code.
+
 ### Changed
 
 - **The packet is a lab report.** It is now "Practice Trust Lab: evidence run". Each row shows what was found, where, why it matters, how to fix it, one rough HIPAA pointer, and a Planted / Not planted tag. The summary tiles count table rows. The drift section is its own section.

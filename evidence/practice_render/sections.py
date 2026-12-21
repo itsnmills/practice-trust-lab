@@ -174,11 +174,18 @@ def supporting_section(snap: dict[str, Any]) -> str:
         f"<td class='mono'>{esc(f.get('package'))}@{esc(f.get('version'))}</td>"
         f"<td>{esc(f.get('ecosystem'))}</td><td>{esc(f.get('catalog'))}</td></tr>"
         for f in supply.get("findings", [])
-    ) or (
-        f"<tr><td colspan='4' class='muted'>Scan incomplete: {esc(supply.get('detail') or 'scanner error')}.</td></tr>"
-        if supply.get("status") == "error"
-        else "<tr><td colspan='4' class='muted'>No known-bad packages found.</td></tr>"
     )
+    # Only a complete scan may say "none found". A gap is shown even next to findings.
+    supply_status = supply.get("status", "skipped")
+    supply_note = ""
+    if supply_status == "error":
+        supply_note = f"Scan incomplete: {supply.get('detail') or 'scanner error'}."
+    elif supply_status != "complete":
+        supply_note = f"Not checked: {supply.get('detail') or 'the scan was skipped'}."
+    elif not supply_rows:
+        supply_note = "No known-bad packages found."
+    if supply_note:
+        supply_rows += f"<tr><td colspan='4' class='muted'>{esc(supply_note)}</td></tr>"
     scanner = esc(supply.get("scanner", "lockfile check"))
 
     return f"""  <section>

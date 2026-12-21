@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from ..models import Finding, dump_findings
-from ..runner import dexec
+from ..runner import ERROR_PREFIX, dexec
 
 SYSTEM_SHARES = ("global", "sysvol", "netlogon")
 PATIENT_ADJACENT = re.compile(r"patient|intake|insurance|schedule", re.I)
@@ -43,8 +43,26 @@ def share_findings(files: list[dict[str, Any]]) -> list[Finding]:
 
 
 def collect() -> dict[str, Any]:
-    shares = parse_smb_conf(dexec(["cat", "/etc/samba/smb.conf"]))
-    files = []
-    for p in [x.strip() for x in dexec(["find", "/srv/samba/shares", "-type", "f"]).splitlines() if x.strip()]:
-        files.append({"path": p, "sha256_16": dexec(["sha256sum", p]).split(" ")[0][:16]})
-    return {"shares": shares, "files": files, "findings": dump_findings(share_findings(files))}
+    gaps = []
+    conf = dexec(["cat", "/etc/samba/smb.conf"])
+    if conf.startswith(ERROR_PREFIX):
+        gaps.append("smb.conf could not be read")
+        conf = ""
+    listing = dexec(["find", "/srv/samba/shares", "-type", "f"])
+    if listing.startswith(ERROR_PREFIX):
+        gaps.append("share files could not be listed")
+        listing = ""
+    files: list[dict[str, Any]] = []
+    for p in [x.strip() for x in listing.splitlines() if x.strip()]:
+        digest = dexec(["sha256sum", p])
+        files.append({"path": p, "sha256_16": None if digest.startswith(ERROR_PREFIX) else digest.split(" ")[0][:16]})
+    unhashed = sum(1 for f in files if f["sha256_16"] is None)
+    if unhashed:
+        gaps.append(f"{unhashed} share file(s) could not be hashed")
+    return {
+        "status": "error" if gaps else "complete",
+        "detail": "; ".join(gaps) or None,
+        "shares": parse_smb_conf(conf),
+        "files": files,
+        "findings": dump_findings(share_findings(files)),
+    }

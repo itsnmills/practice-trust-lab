@@ -6,7 +6,7 @@
 #
 # Expected:
 #   * clinical user (jchen) can read ClinicalShare
-#   * IT user (nmills) is denied ClinicalShare but can read ITShare
+#   * IT user (nmills) is denied ClinicalShare and BillingExports but can read ITShare
 #   * a temporary-password user (malvarez) cannot authenticate at all
 #   * anonymous access is denied
 #   * no lab password is visible in `docker inspect` container config
@@ -97,6 +97,7 @@ probe clinical_allow jchen "$TECH" ClinicalShare
 probe it_deny nmills "$TECH" ClinicalShare
 probe it_allow nmills "$TECH" ITShare
 probe temp_deny malvarez "$TEMP" ClinicalShare
+probe it_billing_deny nmills "$TECH" BillingExports
 probe it_frontoffice_read nmills "$TECH" FrontOfficeShare
 probe it_frontoffice_write_deny nmills "$TECH" FrontOfficeShare 'put /etc/hostname boundary-probe.txt'
 probe it_itshare_write_allow nmills "$TECH" ITShare 'put /etc/hostname boundary-probe.txt; rm boundary-probe.txt'
@@ -143,6 +144,13 @@ else
         ;;
       it_itshare_write_allow)
         if [ "$rc" = "0" ]; then ok "IT user can write to ITShare (control for the denial above)"; else bad "IT user denied write on ITShare ($reason)"; fi
+        ;;
+      it_billing_deny)
+        if [ "$rc" != "0" ] && printf '%s' "$reason" | grep -q 'ACCESS_DENIED'; then
+          ok "IT user denied BillingExports ($reason)"
+        else
+          bad "IT user expected ACCESS_DENIED on BillingExports, got rc=$rc $reason"
+        fi
         ;;
       temp_deny)
         if [ "$rc" != "0" ] && printf '%s' "$reason" | grep -q 'NT_STATUS_'; then

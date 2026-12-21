@@ -25,6 +25,7 @@ from .sections import (
     policy,
     privilege,
     shares,
+    sites,
     supply_chain,
 )
 
@@ -38,8 +39,21 @@ FINDING_SECTIONS = (
     "endpoints",
     "privilege",
     "hygiene",
+    "sites",
     "supply_chain",
 )
+
+
+def section_gap(section: dict[str, Any]) -> str | None:
+    """What a section could not read, or None when it checked everything it meant to."""
+    if section.get("status") == "error":
+        return section.get("detail") or "check did not complete"
+    unread = [
+        f.get("detail", "source could not be read")
+        for f in section.get("findings", [])
+        if str(f.get("rule_id", "")).endswith(("-UNAVAILABLE", "-READ-FAILED"))
+    ]
+    return "; ".join(unread) or None
 
 
 def merge_findings(snapshot: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -96,6 +110,10 @@ def _empty_endpoints() -> dict[str, Any]:
     return {"hosts": [], "findings": []}
 
 
+def _empty_sites() -> dict[str, Any]:
+    return {"status": "error", "detail": None, "retention_days": 0, "shares": [], "findings": []}
+
+
 def _empty_supply_chain() -> dict[str, Any]:
     return {"scanner": "bumblebee", "status": "error", "detail": None, "findings": []}
 
@@ -130,6 +148,7 @@ def build(ts: datetime, hours: int = 24, skip_supply_chain: bool = False) -> dic
         # auth is collected before privilege, so its summary is available here.
         "privilege": (lambda: privilege.collect(collected.get("auth")), _empty_privilege),
         "hygiene": (hygiene.collect, _empty_hygiene),
+        "sites": (lambda: sites.collect(ts), _empty_sites),
         "supply_chain": (
             supply_chain.skipped if skip_supply_chain else supply_chain.collect,
             _empty_supply_chain,
@@ -150,10 +169,11 @@ def build(ts: datetime, hours: int = 24, skip_supply_chain: bool = False) -> dic
             value = fallback()
         collected[name] = value
         snapshot[name] = value
-    supply = snapshot["supply_chain"]
-    if supply.get("status") == "error" and "supply_chain" not in errors:
-        # The scanner ran but did not check everything: --strict must see the gap.
-        errors["supply_chain"] = supply.get("detail") or "supply-chain scan did not complete"
+    for name in FINDING_SECTIONS:
+        # The section ran but did not check everything: the packet and --strict must see the gap.
+        gap = section_gap(snapshot[name])
+        if gap and name not in errors:
+            errors[name] = gap
     if errors:
         snapshot["section_errors"] = errors
     snapshot["findings"], snapshot["finding_counts"] = merge_findings(snapshot)

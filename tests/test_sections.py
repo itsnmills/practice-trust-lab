@@ -292,9 +292,28 @@ def test_lockfile_check_reports_lockfiles_it_could_not_read(tmp_path):
     result = supply_chain.collect_builtin([tmp_path], str(tmp_path))
     assert result["status"] == "error"
     assert result["findings"] == []
-    assert "2 lockfile(s) not checked" in result["detail"]
+    assert "2 path(s) not checked" in result["detail"]
     assert "broken/package-lock.json (invalid JSON)" in result["detail"]
     assert "list/package-lock.json (not a JSON object)" in result["detail"]
+
+
+def test_lockfile_check_reports_folders_it_could_not_open(tmp_path, monkeypatch):
+    # Raise from scandir instead of chmod, so the test also holds when run as root.
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    real = supply_chain.os.scandir
+
+    def scandir(path):
+        if str(path) == str(locked):
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(supply_chain.os, "scandir", scandir)
+    result = supply_chain.collect_builtin([tmp_path, tmp_path / "gone"], str(tmp_path))
+    assert result["status"] == "error"
+    assert "locked (folder unreadable)" in result["detail"]
+    assert "gone (folder missing)" in result["detail"]
+    assert str(tmp_path) not in result["detail"]
 
 
 def test_lockfile_check_is_complete_when_every_lockfile_was_read(tmp_path):
