@@ -77,12 +77,26 @@ else
   fi
 fi
 
+# The endpoint containers run as root, so the files they write into the bind
+# mounts are root-owned. If a plain rm fails, empty the folder from a throwaway
+# container (the lab image is already built) and then remove the empty folder.
+purge_path() {
+  local path=$1
+  [ -e "$path" ] || return 0
+  if [ "$DRY_RUN" = "1" ]; then
+    printf '[dry-run] rm -rf %s\n' "$path"
+    return 0
+  fi
+  rm -rf "$path" 2>/dev/null && return 0
+  docker run --rm --entrypoint sh -v "$REPO/$path:/purge" practice-lab-dc:0.1 \
+    -c 'find /purge -mindepth 1 -delete' >/dev/null 2>&1 || true
+  rm -rf "$path"
+}
+
 if [ "$PURGE_DATA" = "1" ]; then
   for path in clinic-ehr/data workstation-01/home workstation-01/logs \
               frontdesk-01/home frontdesk-01/logs msp-jump-01/home msp-jump-01/logs; do
-    if [ -e "$path" ]; then
-      run rm -rf "$path"
-    fi
+    purge_path "$path"
   done
 fi
 

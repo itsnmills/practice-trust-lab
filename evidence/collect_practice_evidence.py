@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""collect_practice_evidence.py - dated evidence pass over the Velari practice lab.
+"""collect_practice_evidence.py - dated evidence pass over the Practice Trust Lab.
 
 Reads the live lab (Samba AD, shares, clinic EHR) and writes one no-PHI
 snapshot per run: JSON receipt + Markdown Practice Snapshot + ledger line.

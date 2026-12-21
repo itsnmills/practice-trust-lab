@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "practice-trust-lab"
 version = "0.2.0"
-description = "Synthetic small-clinic lab and no-PHI HIPAA-oriented evidence collector (Velari)"
+description = "Synthetic small-clinic security lab: a Samba AD domain, planted weaknesses, and a read-only collector that finds them"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Velari" }]
+authors = [{ name = "Noah Mills" }]
 keywords = ["hipaa", "security", "evidence", "homelab", "synthetic-data"]
 classifiers = [
   "Development Status :: 4 - Beta",
@@ -38,9 +38,8 @@ dev = [
 ]
 
 [project.scripts]
-velari-collect = "practice_evidence.cli:main"
-velari-render = "render_practice_snapshot:main"
-velari-verify = "verify_evidence:main"
+ptl-collect = "practice_evidence.cli:main"
+ptl-render = "render_practice_snapshot:main"
 
 [project.urls]
 Documentation = "https://github.com/itsnmills/practice-trust-lab/blob/main/docs/ARCHITECTURE.md"
@@ -50,7 +49,7 @@ Source = "https://github.com/itsnmills/practice-trust-lab"
 package-dir = { "" = "evidence" }
 # The two entry-point scripts predate the package and stay importable as
 # top-level modules so `python3 evidence/...` keeps working unchanged.
-py-modules = ["hipaa_crosswalk", "render_practice_snapshot", "verify_evidence"]
+py-modules = ["render_practice_snapshot"]
 
 [tool.setuptools.packages.find]
 where = ["evidence"]

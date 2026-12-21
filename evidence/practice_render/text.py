@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 LAB_ROOT = Path(__file__).resolve().parents[2]
@@ -43,31 +43,15 @@ def prose_ts(iso: object) -> str:
     return f"{dt.day} {dt.strftime('%b %Y')}, {dt.strftime('%H:%M')} UTC"
 
 
-def due_date(collected_iso: object, due_text: str | None) -> str:
-    match = re.search(r"(\d+)", due_text or "")
-    if not match:
-        return due_text or ""
-    collected = parse_ts(collected_iso)
-    if collected is None:
-        return due_text or ""
-    dt = collected + timedelta(days=int(match.group(1)))
-    return f"{dt.day} {dt.strftime('%b %Y')}"
-
-
-def document_id(collected_iso: object) -> str:
-    stamp = str(collected_iso).replace("-", "").replace("T", "-").replace(":", "").replace("Z", "")
-    return "VLR-PTP-" + stamp[:13]
-
-
 def extract_item(group: str, detail: str) -> str:
-    """The per-finding bullet shown under a consolidated evidence row."""
+    """The per-finding bullet shown under a consolidated row."""
     if group in ("dormant", "disabled"):
         return detail.split(":")[0].strip()
     if group == "endpoint":
         match = re.match(r"([^(]+)\(([^)]+)\):\s*(\d+)", detail)
         if match:
             n = int(match.group(3))
-            return f"{match.group(1).strip()} \u2014 {plural(n, 'file')}"
+            return f"{match.group(1).strip()}: {plural(n, 'file')}"
         return detail.split(":")[0].strip()
     if group == "shares":
         return detail.split(":", 1)[1].strip() if ":" in detail else detail

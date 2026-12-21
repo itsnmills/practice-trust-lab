@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """render_practice_snapshot.py - render a practice-lab evidence JSON as a
-self-contained, no-PHI review packet (HTML).
+self-contained, no-PHI evidence packet (HTML).
 
 This module is the command-line entry point. The renderer itself lives in the
-`practice_render` package: rules in `practice_render.rules`, snapshot shaping in
+`practice_render` package: rules in `practice_render.rules`, row shaping in
 `practice_render.data`, HTML sections in `practice_render.sections`, and the
 document assembly plus CSS in `practice_render.render`.
 
 Usage:
   python3 render_practice_snapshot.py [snapshot.json]
   python3 render_practice_snapshot.py --latest
+  python3 render_practice_snapshot.py --latest --extended   # add the extended checks appendix
 """
 
 from __future__ import annotations
@@ -28,12 +29,8 @@ from practice_render import (  # noqa: F401 - re-exported for existing callers
     RULES,
     SEVERITY_ORDER,
     SEVERITY_TAG,
-    build_decisions,
-    build_lanes,
     build_rows,
     cites_for,
-    document_id,
-    due_date,
     esc,
     extract_item,
     format_cites,
@@ -66,6 +63,7 @@ def main():
     ap.add_argument("snapshot", nargs="?", help="path to snapshot JSON")
     ap.add_argument("--latest", action="store_true", help="use the newest snapshot")
     ap.add_argument("--out", help="output path (default: beside the JSON)")
+    ap.add_argument("--extended", action="store_true", help="add the appendix of extended checks")
     args = ap.parse_args()
 
     if args.latest or not args.snapshot:
@@ -83,7 +81,7 @@ def main():
     # Only snapshots produced into this checkout's artifacts dir belong to this ledger.
     # A sample or foreign snapshot must not display a head that is not its own.
     own = path.resolve().is_relative_to(ARTIFACTS.resolve())
-    packet = render(snap, ledger_head=head_summary(LEDGER) if own else None)
+    packet = render(snap, ledger_head=head_summary(LEDGER) if own else None, extended=args.extended)
     output.write_text(packet, encoding="utf-8")
     if not args.out:
         # Only refresh the convenience copy for default runs, not ad-hoc --out renders.

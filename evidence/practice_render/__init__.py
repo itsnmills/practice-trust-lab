@@ -1,8 +1,8 @@
-"""Practice packet renderer: rules registry, data shaping, sections, HTML."""
+"""Practice packet renderer: rules registry, row shaping, HTML sections."""
 
 from __future__ import annotations
 
-from .data import build_decisions, build_lanes, build_rows
+from .data import build_rows
 from .render import CSS_PATH, read_css, render
 from .rules import (
     DEFAULT_RULE,
@@ -17,7 +17,7 @@ from .rules import (
     rule_for_detail,
     rule_for_finding,
 )
-from .text import document_id, due_date, esc, extract_item, plural, prose_ts, redact
+from .text import esc, extract_item, plural, prose_ts, redact
 
 __all__ = [
     "CSS_PATH",
@@ -28,12 +28,8 @@ __all__ = [
     "SEVERITY_TAG",
     "Cite",
     "Rule",
-    "build_decisions",
-    "build_lanes",
     "build_rows",
     "cites_for",
-    "document_id",
-    "due_date",
     "esc",
     "extract_item",
     "format_cites",

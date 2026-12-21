@@ -1,33 +1,33 @@
 {
   "collector": "collect_practice_evidence.py",
-  "schema": "velari.practice-snapshot/0.3",
-  "collected_at": "2026-09-13T18:57:14Z",
+  "schema": "practice-trust-lab.snapshot/1",
+  "collected_at": "2026-12-11T18:27:09Z",
   "lab": "millslab.internal (synthetic)",
   "containers": [
     {
       "name": "msp-jump-01",
-      "status": "Up 58 minutes",
+      "status": "Up 6 seconds (healthy)",
       "ports": ""
     },
     {
       "name": "fd-frontdesk-01",
-      "status": "Up 58 minutes",
+      "status": "Up 13 seconds (healthy)",
       "ports": ""
     },
     {
       "name": "ws-clinical-01",
-      "status": "Up 58 minutes",
+      "status": "Up 20 seconds (healthy)",
       "ports": ""
     },
     {
       "name": "clinic-ehr",
-      "status": "Up 2 hours",
+      "status": "Up 28 seconds (healthy)",
       "ports": "127.0.0.1:8095->8095/tcp"
     },
     {
       "name": "samba-dc",
-      "status": "Up 2 hours",
-      "ports": "127.0.0.1:88->88/tcp, 127.0.0.1:88->88/udp, 127.0.0.1:389->389/tcp, 127.0.0.1:389->389/udp"
+      "status": "Up About a minute (healthy)",
+      "ports": "127.0.0.1:88->88/tcp, 127.0.0.1:88->88/udp, 127.0.0.1:389->389/tcp, 127.0.0.1:389->389/udp, 127.0.0.1:464->464/tcp, 127.0.0.1:636->636/tcp, 127.0.0.1:3268->3268/tcp, 127.0.0.1:464->464/udp"
     }
   ],
   "identity": {
@@ -36,7 +36,7 @@
       "Store plaintext passwords": "off",
       "Password history length": "24",
       "Minimum password length": "10",
-      "Minimum password age (days)": "0",
+      "Minimum password age (days)": "1",
       "Maximum password age (days)": "42",
       "Account lockout duration (mins)": "15",
       "Account lockout threshold (attempts)": "5",
@@ -45,6 +45,62 @@
     "users": [
       {
         "sam": "malvarez",
+        "enabled": true,
+        "last_logon": null,
+        "stale": false,
+        "never_logged_on": true
+      },
+      {
+        "sam": "lnguyen",
+        "enabled": true,
+        "last_logon": null,
+        "stale": false,
+        "never_logged_on": true
+      },
+      {
+        "sam": "jchen",
+        "enabled": true,
+        "last_logon": "2026-12-11T18:26:50Z",
+        "stale": false,
+        "never_logged_on": false
+      },
+      {
+        "sam": "sokafor",
+        "enabled": true,
+        "last_logon": null,
+        "stale": false,
+        "never_logged_on": true
+      },
+      {
+        "sam": "svc-backup",
+        "enabled": false,
+        "last_logon": null,
+        "stale": false,
+        "never_logged_on": false
+      },
+      {
+        "sam": "rhayes",
+        "enabled": true,
+        "last_logon": null,
+        "stale": false,
+        "never_logged_on": true
+      },
+      {
+        "sam": "etran",
+        "enabled": true,
+        "last_logon": null,
+        "stale": false,
+        "never_logged_on": true
+      },
+      {
+        "sam": "nmills",
+        "enabled": true,
+        "last_logon": "2026-12-11T18:27:04Z",
+        "stale": false,
+        "never_logged_on": false
+      },
+      {
+        "sam": "kwhite",
         "enabled": true,
         "last_logon": null,
         "stale": false,
@@ -63,69 +119,6 @@
         "last_logon": null,
         "stale": false,
         "never_logged_on": true
-      },
-      {
-        "sam": "etran",
-        "enabled": true,
-        "last_logon": null,
-        "stale": false,
-        "never_logged_on": true
-      },
-      {
-        "sam": "sokafor",
-        "enabled": true,
-        "last_logon": null,
-        "stale": false,
-        "never_logged_on": true
-      },
-      {
-        "sam": "kwhite",
-        "enabled": true,
-        "last_logon": null,
-        "stale": false,
-        "never_logged_on": true
-      },
-      {
-        "sam": "jchen",
-        "enabled": true,
-        "last_logon": "2026-09-13T17:07:35Z",
-        "stale": false,
-        "never_logged_on": false
-      },
-      {
-        "sam": "svc-backup",
-        "enabled": false,
-        "last_logon": null,
-        "stale": false,
-        "never_logged_on": false
-      },
-      {
-        "sam": "nmills",
-        "enabled": true,
-        "last_logon": "2026-09-13T17:07:41Z",
-        "stale": false,
-        "never_logged_on": false
-      },
-      {
-        "sam": "lnguyen",
-        "enabled": true,
-        "last_logon": "2026-09-13T17:58:41Z",
-        "stale": false,
-        "never_logged_on": false
-      },
-      {
-        "sam": "pnatarajan",
-        "enabled": true,
-        "last_logon": null,
-        "stale": false,
-        "never_logged_on": true
-      },
-      {
-        "sam": "rhayes",
-        "enabled": false,
-        "last_logon": null,
-        "stale": false,
-        "never_logged_on": false
       }
     ],
     "privileged_groups": {
@@ -142,43 +135,117 @@
     "findings": [
       {
         "severity": "low",
-        "detail": "malvarez: enabled account has never logged on"
+        "detail": "malvarez: enabled account has never logged on",
+        "rule_id": "IDN-DORMANT-ACCOUNT",
+        "subject": "malvarez"
       },
       {
         "severity": "low",
-        "detail": "aruiz: enabled account has never logged on"
+        "detail": "lnguyen: enabled account has never logged on",
+        "rule_id": "IDN-DORMANT-ACCOUNT",
+        "subject": "lnguyen"
       },
       {
         "severity": "low",
-        "detail": "dpark: enabled account has never logged on"
-      },
-      {
-        "severity": "low",
-        "detail": "etran: enabled account has never logged on"
-      },
-      {
-        "severity": "low",
-        "detail": "sokafor: enabled account has never logged on"
-      },
-      {
-        "severity": "low",
-        "detail": "kwhite: enabled account has never logged on"
+        "detail": "sokafor: enabled account has never logged on",
+        "rule_id": "IDN-DORMANT-ACCOUNT",
+        "subject": "sokafor"
       },
       {
         "severity": "info",
-        "detail": "svc-backup: disabled account present (verify it is required)"
+        "detail": "svc-backup: disabled account present (verify it is required)",
+        "rule_id": "IDN-DISABLED-ACCOUNT",
+        "subject": "svc-backup"
       },
       {
         "severity": "low",
-        "detail": "pnatarajan: enabled account has never logged on"
+        "detail": "rhayes: enabled account has never logged on",
+        "rule_id": "IDN-DORMANT-ACCOUNT",
+        "subject": "rhayes"
       },
       {
-        "severity": "info",
-        "detail": "rhayes: disabled account present (verify it is required)"
+        "severity": "low",
+        "detail": "etran: enabled account has never logged on",
+        "rule_id": "IDN-DORMANT-ACCOUNT",
+        "subject": "etran"
+      },
+      {
+        "severity": "low",
+        "detail": "kwhite: enabled account has never logged on",
+        "rule_id": "IDN-DORMANT-ACCOUNT",
+        "subject": "kwhite"
+      },
+      {
+        "severity": "low",
+        "detail": "aruiz: enabled account has never logged on",
+        "rule_id": "IDN-DORMANT-ACCOUNT",
+        "subject": "aruiz"
+      },
+      {
+        "severity": "low",
+        "detail": "dpark: enabled account has never logged on",
+        "rule_id": "IDN-DORMANT-ACCOUNT",
+        "subject": "dpark"
       },
       {
         "severity": "medium",
-        "detail": "SG-IT membership = local admin equivalent; confirm business need and MFA path"
+        "detail": "SG-IT membership = local admin equivalent; confirm business need and MFA path",
+        "rule_id": "IDN-ADMIN-GROUP",
+        "subject": "SG-IT"
+      }
+    ]
+  },
+  "policy": {
+    "baseline": {
+      "min_length": 12,
+      "complexity_required": true,
+      "history_min": 24,
+      "max_age_ceiling_days": 365,
+      "min_max_age_days": 90,
+      "min_age_days": 1,
+      "lockout_threshold_max": 10,
+      "lockout_duration_min": 15,
+      "lockout_reset_max": 15,
+      "allow_plaintext": false
+    },
+    "settings": {
+      "Password complexity": "on",
+      "Store plaintext passwords": "off",
+      "Password history length": "24",
+      "Minimum password length": "10",
+      "Minimum password age (days)": "1",
+      "Maximum password age (days)": "42",
+      "Account lockout duration (mins)": "15",
+      "Account lockout threshold (attempts)": "5",
+      "Reset account lockout after (mins)": "10"
+    },
+    "evaluated": {
+      "min_length": 10,
+      "max_age_days": 42,
+      "min_age_days": 1,
+      "history": 24,
+      "lockout_threshold": 5,
+      "lockout_duration_mins": 15,
+      "lockout_reset_mins": 10,
+      "complexity": true,
+      "plaintext": false
+    },
+    "findings": [
+      {
+        "severity": "medium",
+        "detail": "domain password minimum length 10 is below baseline 12",
+        "rule_id": "POL-MIN-LENGTH",
+        "subject": "domain",
+        "observed": 10,
+        "baseline": 12
+      },
+      {
+        "severity": "low",
+        "detail": "domain password maximum age 42 days forces frequent rotation; baseline floor 90 days",
+        "rule_id": "POL-MAX-AGE",
+        "subject": "domain",
+        "observed": 42,
+        "baseline": 90
       }
     ]
   },
@@ -190,7 +257,6 @@
         "read only": "No",
         "browseable": "Yes",
         "valid users": "@DL-ClinicalShare-RW",
-        "force group": "DL-ClinicalShare-RW",
         "create mask": "0660",
         "directory mask": "0770"
       },
@@ -200,7 +266,6 @@
         "read only": "No",
         "browseable": "Yes",
         "valid users": "@SG-FrontOffice @SG-IT",
-        "force group": "SG-FrontOffice",
         "create mask": "0660",
         "directory mask": "0770"
       },
@@ -210,19 +275,26 @@
         "read only": "No",
         "browseable": "Yes",
         "valid users": "@SG-IT",
-        "force group": "SG-IT",
         "create mask": "0660",
         "directory mask": "0770"
       }
     ],
     "files": [
       {
+        "path": "/srv/samba/shares/frontoffice/intake-form-responses-2026-09.csv",
+        "sha256_16": "a6c1726fc27f5c6c"
+      },
+      {
         "path": "/srv/samba/shares/frontoffice/front-desk-runbook.md",
         "sha256_16": "7dd63c1760702f0c"
       },
       {
-        "path": "/srv/samba/shares/frontoffice/intake-form-responses-2026-09.csv",
-        "sha256_16": "a6c1726fc27f5c6c"
+        "path": "/srv/samba/shares/it/backup-runbook.md",
+        "sha256_16": "7c40790bed9cf510"
+      },
+      {
+        "path": "/srv/samba/shares/clinical/insurance-verification-2026-09.csv",
+        "sha256_16": "425f71091bc9d3b4"
       },
       {
         "path": "/srv/samba/shares/clinical/scribe-pilot-notes.txt",
@@ -231,57 +303,208 @@
       {
         "path": "/srv/samba/shares/clinical/patient-schedule-export-2026-09.csv",
         "sha256_16": "055a8ca93a07eccb"
-      },
-      {
-        "path": "/srv/samba/shares/clinical/insurance-verification-2026-09.csv",
-        "sha256_16": "425f71091bc9d3b4"
-      },
-      {
-        "path": "/srv/samba/shares/it/backup-runbook.md",
-        "sha256_16": "7c40790bed9cf510"
       }
     ],
     "findings": [
       {
         "severity": "high",
-        "detail": "patient-adjacent data on file share: /srv/samba/shares/frontoffice/intake-form-responses-2026-09.csv"
+        "detail": "patient-adjacent data on file share: /srv/samba/shares/frontoffice/intake-form-responses-2026-09.csv",
+        "rule_id": "SHR-PATIENT-ADJACENT",
+        "subject": "/srv/samba/shares/frontoffice/intake-form-responses-2026-09.csv"
       },
       {
         "severity": "high",
-        "detail": "patient-adjacent data on file share: /srv/samba/shares/clinical/patient-schedule-export-2026-09.csv"
+        "detail": "patient-adjacent data on file share: /srv/samba/shares/clinical/insurance-verification-2026-09.csv",
+        "rule_id": "SHR-PATIENT-ADJACENT",
+        "subject": "/srv/samba/shares/clinical/insurance-verification-2026-09.csv"
       },
       {
         "severity": "high",
-        "detail": "patient-adjacent data on file share: /srv/samba/shares/clinical/insurance-verification-2026-09.csv"
+        "detail": "patient-adjacent data on file share: /srv/samba/shares/clinical/patient-schedule-export-2026-09.csv",
+        "rule_id": "SHR-PATIENT-ADJACENT",
+        "subject": "/srv/samba/shares/clinical/patient-schedule-export-2026-09.csv"
       }
     ]
   },
+  "acls": {
+    "shares": [
+      {
+        "name": "ClinicalShare",
+        "path": "/srv/samba/shares/clinical",
+        "valid_users": "@DL-ClinicalShare-RW",
+        "status": "ok",
+        "aces": [
+          {
+            "type": "allow",
+            "flags": "OICI",
+            "mask": 2032127,
+            "mask_hex": "0x1f01ff",
+            "sid": "RID:500",
+            "rid": 500,
+            "principal": "Administrator",
+            "kind": "user",
+            "inherited": false,
+            "inherit_only": false,
+            "object_inherit": true,
+            "container_inherit": true,
+            "write": true,
+            "full_control": true
+          },
+          {
+            "type": "allow",
+            "flags": "OICI",
+            "mask": 1245631,
+            "mask_hex": "0x1301bf",
+            "sid": "S-1-5-21-188453122-432977252-284010102-1106",
+            "rid": null,
+            "principal": "DL-ClinicalShare-RW",
+            "kind": "group",
+            "inherited": false,
+            "inherit_only": false,
+            "object_inherit": true,
+            "container_inherit": true,
+            "write": true,
+            "full_control": false
+          }
+        ],
+        "owner": "LA",
+        "group": "LA",
+        "dacl_flags": "PAI",
+        "null_dacl": false
+      },
+      {
+        "name": "FrontOfficeShare",
+        "path": "/srv/samba/shares/frontoffice",
+        "valid_users": "@SG-FrontOffice @SG-IT",
+        "status": "ok",
+        "aces": [
+          {
+            "type": "allow",
+            "flags": "OICI",
+            "mask": 2032127,
+            "mask_hex": "0x1f01ff",
+            "sid": "RID:500",
+            "rid": 500,
+            "principal": "Administrator",
+            "kind": "user",
+            "inherited": false,
+            "inherit_only": false,
+            "object_inherit": true,
+            "container_inherit": true,
+            "write": true,
+            "full_control": true
+          },
+          {
+            "type": "allow",
+            "flags": "OICI",
+            "mask": 1245631,
+            "mask_hex": "0x1301bf",
+            "sid": "S-1-5-21-188453122-432977252-284010102-1104",
+            "rid": null,
+            "principal": "SG-FrontOffice",
+            "kind": "group",
+            "inherited": false,
+            "inherit_only": false,
+            "object_inherit": true,
+            "container_inherit": true,
+            "write": true,
+            "full_control": false
+          },
+          {
+            "type": "allow",
+            "flags": "OICI",
+            "mask": 1179817,
+            "mask_hex": "0x1200a9",
+            "sid": "S-1-5-21-188453122-432977252-284010102-1105",
+            "rid": null,
+            "principal": "SG-IT",
+            "kind": "group",
+            "inherited": false,
+            "inherit_only": false,
+            "object_inherit": true,
+            "container_inherit": true,
+            "write": false,
+            "full_control": false
+          }
+        ],
+        "owner": "LA",
+        "group": "LA",
+        "dacl_flags": "PAI",
+        "null_dacl": false
+      },
+      {
+        "name": "ITShare",
+        "path": "/srv/samba/shares/it",
+        "valid_users": "@SG-IT",
+        "status": "ok",
+        "aces": [
+          {
+            "type": "allow",
+            "flags": "OICI",
+            "mask": 2032127,
+            "mask_hex": "0x1f01ff",
+            "sid": "RID:500",
+            "rid": 500,
+            "principal": "Administrator",
+            "kind": "user",
+            "inherited": false,
+            "inherit_only": false,
+            "object_inherit": true,
+            "container_inherit": true,
+            "write": true,
+            "full_control": true
+          },
+          {
+            "type": "allow",
+            "flags": "OICI",
+            "mask": 1245631,
+            "mask_hex": "0x1301bf",
+            "sid": "S-1-5-21-188453122-432977252-284010102-1105",
+            "rid": null,
+            "principal": "SG-IT",
+            "kind": "group",
+            "inherited": false,
+            "inherit_only": false,
+            "object_inherit": true,
+            "container_inherit": true,
+            "write": true,
+            "full_control": false
+          }
+        ],
+        "owner": "LA",
+        "group": "LA",
+        "dacl_flags": "PAI",
+        "null_dacl": false
+      }
+    ],
+    "findings": []
+  },
   "auth": {
     "window_hours": 24,
-    "success": 348,
-    "failures": 20,
+    "success": 47,
+    "failures": 12,
     "by_user": {
       "DC1$": {
-        "success": 319,
+        "success": 29,
         "fail": 0
       },
       "Administrator@MILLSLAB.INTERNAL": {
-        "success": 6,
-        "fail": 6
-      },
-      "WS-CLINICAL-01$@MILLSLAB.INTERNAL": {
-        "success": 8,
-        "fail": 8
-      },
-      "WS-CLINICAL-01$": {
-        "success": 5,
-        "fail": 0
-      },
-      "FD-FRONTDESK-01$@MILLSLAB.INTERNAL": {
         "success": 3,
         "fail": 3
       },
-      "FD-FRONTDESK-01$": {
+      "WORKSTATION-01$@MILLSLAB.INTERNAL": {
+        "success": 3,
+        "fail": 3
+      },
+      "WORKSTATION-01$": {
+        "success": 2,
+        "fail": 0
+      },
+      "FRONTDESK-01$@MILLSLAB.INTERNAL": {
+        "success": 3,
+        "fail": 3
+      },
+      "FRONTDESK-01$": {
         "success": 2,
         "fail": 0
       },
@@ -295,39 +518,41 @@
       }
     },
     "failure_reasons": {
-      "NT_STATUS_PROTOCOL_UNREACHABLE": 20
+      "NT_STATUS_PROTOCOL_UNREACHABLE": 12
     },
     "findings": [
       {
-        "severity": "medium",
-        "detail": "20 auth failures in last 24h; check lockout source"
-      },
-      {
         "severity": "low",
-        "detail": "non-password auth failure observed: NT_STATUS_PROTOCOL_UNREACHABLE"
+        "detail": "non-password auth failure observed: NT_STATUS_PROTOCOL_UNREACHABLE",
+        "rule_id": "AUTH-NONPASSWORD-FAILURE",
+        "subject": "NT_STATUS_PROTOCOL_UNREACHABLE"
       }
     ]
   },
   "ehr": {
     "health": {
-      "status": "ok"
+      "status": "ok",
+      "synthetic": true
     },
     "events": {
       "service_start": 1,
-      "page_view": 3,
       "intake_submitted": 1,
-      "scribe_transmission": 2
+      "scribe_transmission": 1
     },
-    "scribe_transmissions": 2,
+    "scribe_transmissions": 1,
     "intake_submissions": 1,
     "findings": [
       {
         "severity": "high",
-        "detail": "2 scribe transmission events; verify signed BAA per vendor"
+        "detail": "1 scribe transmission events; verify signed BAA per vendor",
+        "rule_id": "EHR-SCRIBE-NO-BAA",
+        "subject": "scribe-vendor"
       },
       {
         "severity": "medium",
         "detail": "1 public web intake submission; confirm TLS + retention + access control",
+        "rule_id": "EHR-PUBLIC-INTAKE",
+        "subject": "web-intake",
         "ref_key": "ehr-intake"
       }
     ]
@@ -350,28 +575,17 @@
           }
         ],
         "activity": {
-          "share_sync": 21,
-          "endpoint_start": 1
+          "endpoint_start": 1,
+          "share_sync": 1
         }
       },
       {
         "name": "fd-frontdesk-01",
         "role": "Front office workstation",
-        "local_copies": [
-          {
-            "file": "front-desk-runbook.md",
-            "sha256_16": "7dd63c1760702f0c",
-            "readable": true
-          },
-          {
-            "file": "intake-form-responses-2026-09.csv",
-            "sha256_16": "a6c1726fc27f5c6c",
-            "readable": true
-          }
-        ],
+        "local_copies": [],
         "activity": {
           "endpoint_start": 1,
-          "share_sync": 12
+          "share_sync": 1
         }
       },
       {
@@ -396,7 +610,7 @@
         ],
         "activity": {
           "endpoint_start": 1,
-          "share_sync": 12
+          "share_sync": 1
         }
       }
     ],
@@ -404,83 +618,427 @@
       {
         "severity": "high",
         "detail": "ws-clinical-01 (Clinical workstation): 2 patient-adjacent files on local desktop",
+        "rule_id": "EP-ADJACENT-EXPORT",
+        "subject": "ws-clinical-01",
         "ref_key": "endpoint-ws-clinical-01"
       },
       {
         "severity": "high",
-        "detail": "fd-frontdesk-01 (Front office workstation): 1 patient-adjacent file on local desktop",
-        "ref_key": "endpoint-fd-frontdesk-01"
-      },
-      {
-        "severity": "high",
         "detail": "msp-jump-01 (MSP admin jump box): 1 patient-adjacent file on local desktop",
+        "rule_id": "EP-ADJACENT-EXPORT",
+        "subject": "msp-jump-01",
         "ref_key": "endpoint-msp-jump-01"
       }
     ]
   },
+  "privilege": {
+    "role_groups": {
+      "Domain Admins": {
+        "direct": [
+          "Administrator"
+        ],
+        "nested_groups": [],
+        "effective_users": [
+          "Administrator"
+        ]
+      },
+      "Enterprise Admins": {
+        "direct": [
+          "Administrator"
+        ],
+        "nested_groups": [],
+        "effective_users": [
+          "Administrator"
+        ]
+      },
+      "Schema Admins": {
+        "direct": [
+          "Administrator"
+        ],
+        "nested_groups": [],
+        "effective_users": [
+          "Administrator"
+        ]
+      },
+      "SG-IT": {
+        "direct": [
+          "nmills"
+        ],
+        "nested_groups": [],
+        "effective_users": [
+          "nmills"
+        ]
+      }
+    },
+    "accounts": [
+      {
+        "sam": "malvarez",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": true,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "lnguyen",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": true,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "Guest",
+        "enabled": false,
+        "uac": 66082,
+        "uac_flags": [
+          "ACCOUNTDISABLE",
+          "PASSWD_NOTREQD",
+          "NORMAL_ACCOUNT",
+          "DONT_EXPIRE_PASSWORD"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": true,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": false,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "krbtgt",
+        "enabled": false,
+        "uac": 514,
+        "uac_flags": [
+          "ACCOUNTDISABLE",
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 1,
+        "service_account": true,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": false,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "jchen",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": "2026-12-11T18:26:50Z",
+        "never_logged_on": false,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "Administrator",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": "2026-12-11T18:26:49Z",
+        "never_logged_on": false,
+        "privileged": true,
+        "role_groups": [
+          "Domain Admins",
+          "Enterprise Admins",
+          "Schema Admins"
+        ]
+      },
+      {
+        "sam": "sokafor",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": true,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "svc-backup",
+        "enabled": false,
+        "uac": 514,
+        "uac_flags": [
+          "ACCOUNTDISABLE",
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": true,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": false,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "rhayes",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": true,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "etran",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": true,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "nmills",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": "2026-12-11T18:27:04Z",
+        "never_logged_on": false,
+        "privileged": true,
+        "role_groups": [
+          "SG-IT"
+        ]
+      },
+      {
+        "sam": "kwhite",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": true,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "aruiz",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": true,
+        "privileged": false,
+        "role_groups": []
+      },
+      {
+        "sam": "dpark",
+        "enabled": true,
+        "uac": 512,
+        "uac_flags": [
+          "NORMAL_ACCOUNT"
+        ],
+        "spn_count": 0,
+        "service_account": false,
+        "password_never_expires": false,
+        "no_preauth": false,
+        "reversible_encryption": false,
+        "password_expired": false,
+        "last_logon": null,
+        "never_logged_on": true,
+        "privileged": false,
+        "role_groups": []
+      }
+    ],
+    "findings": []
+  },
+  "hygiene": {
+    "functional_level": {
+      "forest function level": "(Windows) 2008 R2",
+      "domain function level": "(Windows) 2008 R2",
+      "lowest function level of a dc": "(Windows) 2008 R2"
+    },
+    "smb": {},
+    "krbtgt": {
+      "sam": "krbtgt",
+      "password_age_days": 0,
+      "baseline_days": 180
+    },
+    "findings": [
+      {
+        "severity": "low",
+        "detail": "domain functional level (Windows) 2008 R2 is below baseline 2016 ",
+        "rule_id": "HYG-DOMAIN-FUNCTION-LEVEL",
+        "subject": "domain",
+        "observed": "(Windows) 2008 R2",
+        "baseline": "2016"
+      },
+      {
+        "severity": "low",
+        "detail": "SMB signing is not explicitly required",
+        "rule_id": "HYG-SMB-SIGNING",
+        "subject": "global"
+      }
+    ]
+  },
   "supply_chain": {
-    "scanner": "bumblebee",
+    "scanner": "builtin-lockfile",
     "status": "complete",
+    "detail": null,
     "findings": [
       {
         "severity": "high",
         "detail": "Known-compromised package node-ipc@10.1.1 (npm) in frontdesk-01/home/Desktop/Downloads/billing-helper",
+        "rule_id": "SUPPLY-KNOWN-BAD-PACKAGE",
+        "subject": "node-ipc",
         "package": "node-ipc",
         "version": "10.1.1",
         "ecosystem": "npm",
-        "catalog": "node-ipc (May 2026 credential stealer compromise)",
+        "catalog": "node-ipc 10.1.1: 2022 protestware release that overwrote files on machines geolocated to Russia or Belarus (CVE-2022-23812, GHSA-97m3-w2cp-4xx6)",
         "project": "frontdesk-01/home/Desktop/Downloads/billing-helper",
         "source_file": "frontdesk-01/home/Desktop/Downloads/billing-helper/package-lock.json"
       }
-    ],
-    "detail": null
+    ]
   },
   "findings": [
     {
       "severity": "high",
       "detail": "patient-adjacent data on file share: /srv/samba/shares/frontoffice/intake-form-responses-2026-09.csv",
-      "section": "shares"
-    },
-    {
-      "severity": "high",
-      "detail": "patient-adjacent data on file share: /srv/samba/shares/clinical/patient-schedule-export-2026-09.csv",
+      "rule_id": "SHR-PATIENT-ADJACENT",
+      "subject": "/srv/samba/shares/frontoffice/intake-form-responses-2026-09.csv",
       "section": "shares"
     },
     {
       "severity": "high",
       "detail": "patient-adjacent data on file share: /srv/samba/shares/clinical/insurance-verification-2026-09.csv",
+      "rule_id": "SHR-PATIENT-ADJACENT",
+      "subject": "/srv/samba/shares/clinical/insurance-verification-2026-09.csv",
       "section": "shares"
     },
     {
       "severity": "high",
-      "detail": "2 scribe transmission events; verify signed BAA per vendor",
+      "detail": "patient-adjacent data on file share: /srv/samba/shares/clinical/patient-schedule-export-2026-09.csv",
+      "rule_id": "SHR-PATIENT-ADJACENT",
+      "subject": "/srv/samba/shares/clinical/patient-schedule-export-2026-09.csv",
+      "section": "shares"
+    },
+    {
+      "severity": "high",
+      "detail": "1 scribe transmission events; verify signed BAA per vendor",
+      "rule_id": "EHR-SCRIBE-NO-BAA",
+      "subject": "scribe-vendor",
       "section": "ehr"
     },
     {
       "severity": "high",
       "detail": "ws-clinical-01 (Clinical workstation): 2 patient-adjacent files on local desktop",
+      "rule_id": "EP-ADJACENT-EXPORT",
+      "subject": "ws-clinical-01",
       "ref_key": "endpoint-ws-clinical-01",
       "section": "endpoints"
     },
     {
       "severity": "high",
-      "detail": "fd-frontdesk-01 (Front office workstation): 1 patient-adjacent file on local desktop",
-      "ref_key": "endpoint-fd-frontdesk-01",
-      "section": "endpoints"
-    },
-    {
-      "severity": "high",
       "detail": "msp-jump-01 (MSP admin jump box): 1 patient-adjacent file on local desktop",
+      "rule_id": "EP-ADJACENT-EXPORT",
+      "subject": "msp-jump-01",
       "ref_key": "endpoint-msp-jump-01",
       "section": "endpoints"
     },
     {
       "severity": "high",
       "detail": "Known-compromised package node-ipc@10.1.1 (npm) in frontdesk-01/home/Desktop/Downloads/billing-helper",
+      "rule_id": "SUPPLY-KNOWN-BAD-PACKAGE",
+      "subject": "node-ipc",
       "package": "node-ipc",
       "version": "10.1.1",
       "ecosystem": "npm",
-      "catalog": "node-ipc (May 2026 credential stealer compromise)",
+      "catalog": "node-ipc 10.1.1: 2022 protestware release that overwrote files on machines geolocated to Russia or Belarus (CVE-2022-23812, GHSA-97m3-w2cp-4xx6)",
       "project": "frontdesk-01/home/Desktop/Downloads/billing-helper",
       "source_file": "frontdesk-01/home/Desktop/Downloads/billing-helper/package-lock.json",
       "section": "supply_chain"
@@ -488,85 +1046,139 @@
     {
       "severity": "medium",
       "detail": "SG-IT membership = local admin equivalent; confirm business need and MFA path",
+      "rule_id": "IDN-ADMIN-GROUP",
+      "subject": "SG-IT",
       "section": "identity"
     },
     {
       "severity": "medium",
-      "detail": "20 auth failures in last 24h; check lockout source",
-      "section": "auth"
+      "detail": "domain password minimum length 10 is below baseline 12",
+      "rule_id": "POL-MIN-LENGTH",
+      "subject": "domain",
+      "observed": 10,
+      "baseline": 12,
+      "section": "policy"
     },
     {
       "severity": "medium",
       "detail": "1 public web intake submission; confirm TLS + retention + access control",
+      "rule_id": "EHR-PUBLIC-INTAKE",
+      "subject": "web-intake",
       "ref_key": "ehr-intake",
       "section": "ehr"
     },
     {
       "severity": "low",
       "detail": "malvarez: enabled account has never logged on",
+      "rule_id": "IDN-DORMANT-ACCOUNT",
+      "subject": "malvarez",
       "section": "identity"
     },
     {
       "severity": "low",
-      "detail": "aruiz: enabled account has never logged on",
-      "section": "identity"
-    },
-    {
-      "severity": "low",
-      "detail": "dpark: enabled account has never logged on",
-      "section": "identity"
-    },
-    {
-      "severity": "low",
-      "detail": "etran: enabled account has never logged on",
+      "detail": "lnguyen: enabled account has never logged on",
+      "rule_id": "IDN-DORMANT-ACCOUNT",
+      "subject": "lnguyen",
       "section": "identity"
     },
     {
       "severity": "low",
       "detail": "sokafor: enabled account has never logged on",
+      "rule_id": "IDN-DORMANT-ACCOUNT",
+      "subject": "sokafor",
+      "section": "identity"
+    },
+    {
+      "severity": "low",
+      "detail": "rhayes: enabled account has never logged on",
+      "rule_id": "IDN-DORMANT-ACCOUNT",
+      "subject": "rhayes",
+      "section": "identity"
+    },
+    {
+      "severity": "low",
+      "detail": "etran: enabled account has never logged on",
+      "rule_id": "IDN-DORMANT-ACCOUNT",
+      "subject": "etran",
       "section": "identity"
     },
     {
       "severity": "low",
       "detail": "kwhite: enabled account has never logged on",
+      "rule_id": "IDN-DORMANT-ACCOUNT",
+      "subject": "kwhite",
       "section": "identity"
     },
     {
       "severity": "low",
-      "detail": "pnatarajan: enabled account has never logged on",
+      "detail": "aruiz: enabled account has never logged on",
+      "rule_id": "IDN-DORMANT-ACCOUNT",
+      "subject": "aruiz",
       "section": "identity"
+    },
+    {
+      "severity": "low",
+      "detail": "dpark: enabled account has never logged on",
+      "rule_id": "IDN-DORMANT-ACCOUNT",
+      "subject": "dpark",
+      "section": "identity"
+    },
+    {
+      "severity": "low",
+      "detail": "domain password maximum age 42 days forces frequent rotation; baseline floor 90 days",
+      "rule_id": "POL-MAX-AGE",
+      "subject": "domain",
+      "observed": 42,
+      "baseline": 90,
+      "section": "policy"
     },
     {
       "severity": "low",
       "detail": "non-password auth failure observed: NT_STATUS_PROTOCOL_UNREACHABLE",
+      "rule_id": "AUTH-NONPASSWORD-FAILURE",
+      "subject": "NT_STATUS_PROTOCOL_UNREACHABLE",
       "section": "auth"
+    },
+    {
+      "severity": "low",
+      "detail": "domain functional level (Windows) 2008 R2 is below baseline 2016 ",
+      "rule_id": "HYG-DOMAIN-FUNCTION-LEVEL",
+      "subject": "domain",
+      "observed": "(Windows) 2008 R2",
+      "baseline": "2016",
+      "section": "hygiene"
+    },
+    {
+      "severity": "low",
+      "detail": "SMB signing is not explicitly required",
+      "rule_id": "HYG-SMB-SIGNING",
+      "subject": "global",
+      "section": "hygiene"
     },
     {
       "severity": "info",
       "detail": "svc-backup: disabled account present (verify it is required)",
-      "section": "identity"
-    },
-    {
-      "severity": "info",
-      "detail": "rhayes: disabled account present (verify it is required)",
+      "rule_id": "IDN-DISABLED-ACCOUNT",
+      "subject": "svc-backup",
       "section": "identity"
     }
   ],
   "finding_counts": {
-    "high": 8,
+    "high": 7,
     "medium": 3,
-    "low": 8,
-    "info": 2
+    "low": 12,
+    "info": 1
   },
   "drift": {
-    "compared_to": "2026-09-13T18:56:15Z",
-    "status": "compared",
+    "compared_to": null,
+    "status": "baseline",
     "user_changes": [],
     "group_changes": [],
     "share_changes": [],
     "endpoint_changes": [],
     "findings_new": [],
     "findings_resolved": [],
+    "findings_changed": [],
     "counter_deltas": {},
     "compared_to_path": null
   }

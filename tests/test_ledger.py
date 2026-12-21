@@ -329,3 +329,18 @@ def test_unreadable_snapshot_is_a_typed_error(tmp_path):
         os.chmod(snap, 0o600)
     assert not report.ok
     assert any(p.code == "snapshot_unreadable" and p.line == 1 for p in report.problems)
+
+
+def test_ledger_over_a_pre_rename_snapshot_still_verifies(tmp_path):
+    """The ledger hashes file bytes, so snapshots written under the old schema name stay verifiable."""
+    snap = json.loads((ROOT / "examples" / "sample-snapshot.json").read_text(encoding="utf-8"))
+    snap["schema"] = "velari.practice-snapshot/0.3"
+    day = tmp_path / "artifacts" / "2026-09-13"
+    day.mkdir(parents=True)
+    json_path, md_path = day / "snapshot-old.json", day / "snapshot-old.md"
+    json_path.write_text(json.dumps(snap, indent=2), encoding="utf-8")
+    md_path.write_text("old report", encoding="utf-8")
+    led = tmp_path / "ledger.jsonl"
+    ledger_mod.append_chained(led, snap, json_path, md_path, base_dir=tmp_path)
+    ok, msgs = ledger_mod.verify_ledger(led, base_dir=tmp_path)
+    assert ok, msgs

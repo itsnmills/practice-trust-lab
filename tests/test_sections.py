@@ -64,6 +64,20 @@ def test_auth_summary_flags_non_password_failures_below_threshold():
     ]
 
 
+def test_auth_kerberos_fallback_noise_is_not_a_password_failure():
+    """The lab's own machines log PROTOCOL_UNREACHABLE on every join; 12 of those must not raise AUTH-FAILURES."""
+    log = "\n".join(_line("WORKSTATION-01$", "NT_STATUS_PROTOCOL_UNREACHABLE") for _ in range(12))
+    s = auth.summarize(log, 24)
+    assert s["failures"] == 12 and s["failure_reasons"] == {"NT_STATUS_PROTOCOL_UNREACHABLE": 12}
+    assert [f["rule_id"] for f in s["findings"]] == ["AUTH-NONPASSWORD-FAILURE"]
+
+
+def test_auth_threshold_counts_only_password_failures_in_a_mixed_log():
+    log = "\n".join([_line("a", "NT_STATUS_PROTOCOL_UNREACHABLE")] * 9 + [_line("b", "NT_STATUS_WRONG_PASSWORD")] * 5)
+    s = auth.summarize(log, 24)
+    assert "5 auth failures" in next(f["detail"] for f in s["findings"] if f["rule_id"] == "AUTH-FAILURES")
+
+
 # --- identity ---------------------------------------------------------------
 
 
@@ -220,6 +234,58 @@ def test_supply_chain_parses_findings_and_relativises_paths():
 )
 def test_supply_chain_severity_mapping(raw, expected):
     assert supply_chain.map_severity(raw) == expected
+
+
+def _write_lock(root, rel, packages=None, dependencies=None):
+    import json
+
+    path = root / rel
+    path.mkdir(parents=True, exist_ok=True)
+    lock = {"name": "x", "lockfileVersion": 3 if packages else 1}
+    if packages:
+        lock["packages"] = packages
+    if dependencies:
+        lock["dependencies"] = dependencies
+    (path / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+
+
+def test_lockfile_check_flags_known_bad_pin_in_a_v3_lockfile(tmp_path):
+    _write_lock(
+        tmp_path,
+        "desk/billing-helper",
+        packages={"": {"name": "x"}, "node_modules/node-ipc": {"version": "10.1.1"}},
+    )
+    [f] = supply_chain.scan_lockfiles([tmp_path], lab_root=str(tmp_path))
+    d = f.to_dict()
+    assert (d["package"], d["version"], d["severity"]) == ("node-ipc", "10.1.1", "high")
+    assert d["project"] == "desk/billing-helper"
+    assert d["source_file"] == "desk/billing-helper/package-lock.json"
+    assert "CVE-2022-23812" in d["catalog"]
+    assert f.rule_id == "SUPPLY-KNOWN-BAD-PACKAGE"
+
+
+def test_lockfile_check_reads_v1_nested_dependencies_and_nested_node_modules(tmp_path):
+    _write_lock(
+        tmp_path, "a", dependencies={"left": {"version": "1.0.0", "dependencies": {"node-ipc": {"version": "10.1.2"}}}}
+    )
+    _write_lock(tmp_path, "b", packages={"node_modules/x/node_modules/node-ipc": {"version": "10.1.1"}})
+    found = {
+        (f.to_dict()["project"], f.to_dict()["version"]) for f in supply_chain.scan_lockfiles([tmp_path], str(tmp_path))
+    }
+    assert found == {("a", "10.1.2"), ("b", "10.1.1")}
+
+
+def test_lockfile_check_ignores_clean_pins_bad_json_and_node_modules(tmp_path):
+    _write_lock(tmp_path, "clean", packages={"node_modules/node-ipc": {"version": "10.1.3"}})
+    (tmp_path / "broken").mkdir()
+    (tmp_path / "broken" / "package-lock.json").write_text("{not json", encoding="utf-8")
+    _write_lock(tmp_path, "app/node_modules/dep", packages={"node_modules/node-ipc": {"version": "10.1.1"}})
+    assert supply_chain.scan_lockfiles([tmp_path], str(tmp_path)) == []
+
+
+def test_known_bad_list_only_has_versions_with_a_cited_source():
+    for (package, version), text in supply_chain.KNOWN_BAD.items():
+        assert package and version and ("CVE-" in text or "GHSA-" in text), (package, version)
 
 
 # --- models -----------------------------------------------------------------

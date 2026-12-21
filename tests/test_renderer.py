@@ -4,11 +4,11 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-import hipaa_crosswalk as hc
 import pytest
 import render_practice_snapshot as r
 from practice_render import RULES, rule_for_detail, rule_for_finding
 from practice_render.data import build_rows
+from practice_render.rules import CONSOLIDATED_GROUPS, HIPAA_BY_GROUP
 
 SAMPLE = Path(__file__).resolve().parent.parent / "examples" / "sample-snapshot.json"
 FIXED_NOW = datetime(2026, 11, 12, 12, 0, tzinfo=timezone.utc)
@@ -40,9 +40,12 @@ def test_output_is_self_contained(sample):
 
 
 def test_legacy_snapshot_without_rule_ids_still_renders(sample):
-    assert all("rule_id" not in finding for finding in sample["findings"])
-    out = r.render(sample, now=FIXED_NOW)
-    assert "Dormant enabled accounts" in out
+    legacy = copy.deepcopy(sample)
+    for finding in legacy["findings"]:
+        finding.pop("rule_id", None)
+        finding.pop("subject", None)
+    out = r.render(legacy, now=FIXED_NOW, extended=True)
+    assert "Enabled accounts that never logged on" in out
     assert "E-01" in out
 
 
@@ -108,7 +111,7 @@ def test_hostile_input_is_escaped_in_every_section(sample):
                 "subject": PAYLOAD,
             }
         )
-    out = r.render(snap, now=FIXED_NOW)
+    out = r.render(snap, now=FIXED_NOW, extended=True)
     assert PAYLOAD not in out
     assert "&lt;script&gt;" in out
     assert "&lt;/script&gt;" in out
@@ -143,68 +146,78 @@ def test_rule_id_beats_detail_text(sample):
             finding["rule_id"] = "IDN-STALE-ACCOUNT"
             finding["subject"] = finding["detail"].split(":")[0]
             finding["detail"] = "reworded with no legacy phrase"
-    rows = r.build_rows(snap, snap["collected_at"])
+    rows = r.build_rows(snap)
     groups = {row["group"] for row in rows}
     assert "dormant" not in groups
     assert "other" in groups
 
 
 def test_build_rows_consolidates_and_ranks(sample):
-    rows = r.build_rows(sample, sample["collected_at"])
-    refs = [row["ref"] for row in rows]
-    assert refs == [f"E-{i:02d}" for i in range(1, len(rows) + 1)]
-    sev = [r.SEVERITY_ORDER[row["severity"]] for row in rows]
-    assert sev == sorted(sev)
-    groups = [row["group"] for row in rows if row["group"] != "other"]
+    rows = r.build_rows(sample)
+    core = [row for row in rows if not row["extended"]]
+    extra = [row for row in rows if row["extended"]]
+    assert [row["ref"] for row in core] == [f"E-{i:02d}" for i in range(1, len(core) + 1)]
+    assert [row["ref"] for row in extra] == [f"X-{i:02d}" for i in range(1, len(extra) + 1)]
+    for tier in (core, extra):
+        sev = [r.SEVERITY_ORDER[row["severity"]] for row in tier]
+        assert sev == sorted(sev)
+    groups = [row["group"] for row in rows if row["group"] in CONSOLIDATED_GROUPS]
     assert len(groups) == len(set(groups)), "grouped findings must consolidate into one row"
+    assert sum(row["findings"] for row in rows) == len(sample["findings"])
 
 
 def test_build_rows_uses_rule_default_severity():
     snap = {"findings": [{"detail": "reworded", "rule_id": "AUTH-FAILURES"}]}
-    [row] = r.build_rows(snap, "2026-01-01T00:00:00Z")
+    [row] = r.build_rows(snap)
     assert row["severity"] == "medium"
-    assert row["title"] == "Authentication failures in the review window"
+    assert row["title"] == "Password failures in the review window"
 
 
-def test_decisions_default_to_allow_when_clean():
-    [d] = r.build_decisions([])
-    assert d["state"] == "allow"
-
-
-def test_decisions_block_on_supply_chain(sample):
-    rows = r.build_rows(sample, sample["collected_at"])
-    assert r.build_decisions(rows)[0]["state"] == "block"
-
-
-def test_due_date_and_prose_ts():
-    assert r.due_date("2026-09-13T18:57:14Z", "7 days") == "20 Sep 2026"
-    assert r.due_date("garbage", "7 days") == "7 days"
+def test_prose_ts():
     assert r.prose_ts("2026-09-13T18:57:14Z") == "13 Sep 2026, 18:57 UTC"
     assert r.prose_ts(None) == "None"
 
 
-def test_lane_refs_collapse_consecutive_items():
-    rows = [
-        {"ref": "E-01", "lane": "MSP", "due": "1 Jan"},
-        {"ref": "E-02", "lane": "MSP", "due": "1 Jan"},
-        {"ref": "E-03", "lane": "MSP", "due": "8 Jan"},
-    ]
-    [lane] = r.build_lanes(rows)
-    assert lane["recipient"] == "MSP"
-    assert lane["refs"] == "E-01–E-02 (1 Jan); E-03 (8 Jan)"
-
-
 def test_rows_carry_hipaa_citations_for_mapped_groups(sample):
-    rows = r.build_rows(sample, sample["collected_at"])
-    for row in rows:
-        assert bool(row["hipaa"]) == (row["group"] in hc.CROSSWALK)
+    for row in r.build_rows(sample):
+        assert bool(row["hipaa"]) == (row["group"] in HIPAA_BY_GROUP)
 
 
-def test_packet_shows_crosswalk_and_citations(sample):
+def test_packet_shows_one_rough_hipaa_line_per_row_and_no_crosswalk_table(sample):
     out = r.render(sample, now=FIXED_NOW)
-    assert "5.8 HIPAA Security Rule crosswalk" in out
-    assert "\u00a7164.308(b)(1)" in out  # scribe/BAA
-    assert "HIPAA: " in out
+    assert "crosswalk" not in out.lower()
+    assert "Related HIPAA rule (rough mapping, not a compliance check): \u00a7164.312(a)(1)" in out
+
+
+def test_packet_has_no_client_deliverable_framing(sample):
+    out = r.render(sample, now=FIXED_NOW, extended=True)
+    for phrase in ("Prepared for", "Prepared by", "Reviewed by", "Owner lane", "act by", "counsel", "Decision brief"):
+        assert phrase not in out, phrase
+
+
+def test_every_row_is_tagged_planted_or_not_planted(sample):
+    out = r.render(sample, now=FIXED_NOW)
+    core = [row for row in r.build_rows(sample) if not row["extended"]]
+    assert out.count('class="origin planted"') == sum(1 for row in core if row["planted"])
+    assert out.count('class="origin unplanned"') == sum(1 for row in core if not row["planted"])
+    assert 'class="origin planted">Planted' in out
+
+
+def test_tiles_count_table_rows_not_raw_findings(sample):
+    out = r.render(sample, now=FIXED_NOW)
+    core = [row for row in r.build_rows(sample) if not row["extended"]]
+    tiles = [int(n) for n in re.findall(r'<span class="cv">(\d+)</span>', out)]
+    assert sum(tiles) == len(core) == out.count('<tr id="E-')
+    assert f"{len(core)} rows covering" in out
+
+
+def test_extended_rows_are_hidden_unless_asked_for(sample):
+    default = r.render(sample, now=FIXED_NOW)
+    full = r.render(sample, now=FIXED_NOW, extended=True)
+    assert "Appendix: extended checks" not in default and 'id="X-' not in default
+    assert "render with --extended" in default
+    assert "Appendix: extended checks" in full and 'id="X-01"' in full
+    assert "Enabled accounts that never logged on" not in default
 
 
 # --- accessibility ----------------------------------------------------------
@@ -231,8 +244,8 @@ def test_skip_link_targets_main_landmark(sample):
 def test_print_structure_is_present(sample):
     out = r.render(sample, now=FIXED_NOW)
     assert "@media print" in out
-    assert "page-break-before: always" in out
-    assert 'id="summary"' in out and 'id="evidence"' in out
+    assert "page-break-after: avoid" in out
+    assert 'id="summary"' in out and 'id="findings"' in out
 
 
 def test_drift_changed_findings_are_shown(sample):
@@ -313,7 +326,7 @@ def _rendered_cites(rule_id: str) -> set[str]:
         "collected_at": "2026-11-12T00:00:00+00:00",
         "findings": [{"rule_id": rule_id, "severity": "low", "detail": "x"}],
     }
-    [row] = build_rows(snap, snap["collected_at"])
+    [row] = build_rows(snap)
     return {c.section for c in row["hipaa"]}
 
 
@@ -330,7 +343,7 @@ def test_renamed_krbtgt_rule_id_still_renders_as_the_hygiene_row():
     new = dict(old, rule_id="HYG-KRBTGT-AGE")
     assert rule_for_finding(old) is rule_for_finding(new)
     assert rule_for_finding(old).group == "hygiene"
-    assert rule_for_finding(old).lane == "MSP"
+    assert rule_for_finding(old).extended
     assert {c.section for c in rule_for_finding(old).hipaa} == {"164.312(d)"}
 
 
@@ -342,24 +355,13 @@ def test_dark_and_badge_palettes_meet_wcag_aa():
     for name in ("ink", "body", "muted", "faint", "hot"):
         assert _contrast(dark[name], dark["paper"]) >= 4.5, name
     for palette in (_css_vars(), dark):
-        for name in ("block", "review", "allow"):
-            assert _contrast(palette[f"{name}-text"], palette[f"{name}-fill"]) >= 4.5, name
+        assert _contrast(palette["planted-text"], palette["planted-fill"]) >= 4.5
         assert _contrast(palette["ink"], palette["tag-fill"]) >= 4.5
 
 
-def test_owner_lane_survives_on_small_screens(sample):
-    """The lane column is hidden on phones, so every schedule row must repeat it inside the finding cell."""
-    out = r.render(sample, now=FIXED_NOW)
-    rows = re.findall(r'<tr[^>]*>\s*<td class="ref">.*?</tr>', out, re.S)
-    assert rows
-    assert all('class="mobile-lane"' in row for row in rows)
+def test_phone_layout_stacks_tiles_and_summary_columns():
     css = r.read_css()
-    assert ".sched td.lane { display: none; }" in css
-    assert ".mobile-lane { display: block;" in css
-
-
-def test_schedule_stacks_instead_of_squeezing_four_columns_on_phones():
-    css = r.read_css()
-    phone = css[css.index("@media screen and (max-width: 760px)") :]
-    assert ".sched tr { display: grid;" in phone
-    assert "table-layout: fixed" not in phone
+    phone = css[css.index("@media (max-width: 760px)") :]
+    assert ".counts { grid-template-columns: repeat(2" in phone
+    assert ".kvb { grid-template-columns: 1fr; }" in phone
+    assert ".split { grid-template-columns: 1fr;" in phone

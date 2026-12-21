@@ -5,9 +5,9 @@ one snapshot and the hash of the preceding entry, so an edited, deleted,
 inserted or reordered entry breaks the chain.
 
 A hash chain is *tamper-evident, not tamper-proof*: someone who can rewrite the
-whole file can rebuild a consistent chain. Anchoring the head with a checkpoint
-stored off-host closes that gap; see ``checkpoint.py`` and
-``docs/EVIDENCE-INTEGRITY.md``.
+whole file can rebuild a consistent chain. Keeping a copy of the head hash
+somewhere else (a note, a ticket, a git tag) would close that gap; the lab does
+not automate that.
 
 Writes are serialized with ``fcntl.flock`` on a sidecar ``.lock`` file (POSIX)
 and fsynced, so two collectors cannot fork the chain and a crash mid-write
@@ -402,7 +402,7 @@ def ledger_lock(ledger: Path, *, required: bool = True) -> Iterator[None]:
     without ``fcntl`` the lock degrades to a no-op rather than failing the
     collector; that mode is not safe for concurrent writers.
 
-    ``required=False`` lets a read-only operation (checkpoint creation) proceed
+    ``required=False`` lets a read-only operation proceed
     when the sidecar lock file cannot be created, for example on a read-only
     evidence tree mounted for review.
     """

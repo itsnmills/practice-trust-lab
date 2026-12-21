@@ -1,6 +1,6 @@
 # Lab security notes
 
-This page is about the **lab itself** — the Docker clinic and its scripts — not the
+This page is about the **lab itself** (the Docker clinic and its scripts), not the
 evidence collector. It separates three things that are easy to confuse:
 
 1. weaknesses that are **planted on purpose** because the evidence packet needs

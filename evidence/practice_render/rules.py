@@ -1,16 +1,28 @@
-"""Single registry of reviewer-facing rules, keyed by stable rule id.
+"""Registry of finding rules, keyed by stable rule id.
 
 Every finding the collector emits carries a `rule_id` from this module plus a
 `subject` (the account, file, host, or package the finding is about). The packet
-renderer and the HIPAA crosswalk both read this table, so rewording a finding's
-human-readable `detail` no longer changes its grouping, owner lane, due window,
-or citations.
+renderer reads this table, so rewording a finding's `detail` text does not change
+how it is grouped or which HIPAA rule it points at.
+
+Each rule says four things the packet shows:
+
+* `title`: what was found.
+* `why`: why it matters, in one sentence.
+* `ask`: how to fix it.
+* `planted`: True when the lab builds this weakness on purpose (seed scripts,
+  the endpoint sync loop). False means the lab did not aim at it: it comes from
+  Samba defaults or from how the lab is set up.
+
+`extended` rules are the extra detections (password policy, share ACLs,
+privileged accounts, domain hygiene) plus two that mostly report lab noise. The
+packet hides them unless it is rendered with `--extended`.
 
 Snapshots written before `rule_id` existed still render: each rule keeps the
 substring it used to match on (`legacy_matches`) and the renderer falls back to
 that for findings without a rule id.
 
-This is a routing aid, not a compliance determination or legal advice.
+The HIPAA mapping is a rough pointer, not a compliance check.
 """
 
 from __future__ import annotations
@@ -21,7 +33,7 @@ from typing import Any, NamedTuple
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
 SEVERITY_TAG = {"high": "P1", "medium": "P2", "low": "P3", "info": "P4"}
 
-# Canonical display order for grouped rows; unmapped groups sort last.
+# Display order for grouped rows; unmapped groups sort last.
 GROUP_ORDER = [
     "supply",
     "scribe",
@@ -37,13 +49,14 @@ GROUP_ORDER = [
     "policy",
     "acl",
     "svc",
+    "priv",
     "hygiene",
     "other",
 ]
 
-# Groups that collapse multiple findings into one evidence row.
+# Groups that collapse multiple findings into one row.
 CONSOLIDATED_GROUPS = frozenset(
-    {"supply", "scribe", "endpoint", "shares", "intake", "auth", "admin", "dormant", "disabled", "cached"}
+    {"supply", "scribe", "endpoint", "shares", "intake", "auth", "admin", "priv", "dormant", "disabled", "cached"}
 )
 
 
@@ -73,8 +86,8 @@ AUDIT_CONTROLS = Cite("164.312(b)", "Audit controls", "standard")
 AUTHENTICATION = Cite("164.312(d)", "Person or entity authentication", "standard")
 TRANSMISSION = Cite("164.312(e)(1)", "Transmission security", "standard")
 
-# Provisions each finding group is relevant to. Kept as the group-level table
-# that the crosswalk has always exposed; individual rules inherit from it.
+# HIPAA provisions each finding group is related to. Individual rules inherit
+# from their group unless RULE_CITE_OVERRIDES says otherwise.
 HIPAA_BY_GROUP: dict[str, tuple[Cite, ...]] = {
     "supply": (RISK_ANALYSIS, RISK_MGMT, MALWARE),
     "scribe": (BA_ARRANGEMENTS, BA_DISCLOSURE),
@@ -83,6 +96,7 @@ HIPAA_BY_GROUP: dict[str, tuple[Cite, ...]] = {
     "intake": (TRANSMISSION, ACCESS_CONTROL),
     "auth": (LOGIN_MONITORING, AUDIT_CONTROLS, ACTIVITY_REVIEW),
     "admin": (AUTHENTICATION, ACCESS_MGMT),
+    "priv": (AUTHENTICATION, ACCESS_MGMT),
     "dormant": (TERMINATION, ACCESS_MGMT),
     "disabled": (TERMINATION,),
     "cached": (DEVICE_MEDIA, ACCESS_CONTROL),
@@ -99,68 +113,45 @@ def cites_for(group: str) -> tuple[Cite, ...]:
 
 
 def format_cites(cites: tuple[Cite, ...]) -> str:
-    return "; ".join(f"\u00a7{c.section}" for c in cites)
+    return "; ".join(f"§{c.section}" for c in cites)
 
 
 @dataclass(frozen=True)
 class Rule:
-    """Reviewer-facing fields for one stable rule id."""
+    """Packet fields for one stable rule id."""
 
     rule_id: str
     group: str
     title: str | None
-    lane: str
     ask: str
-    proof: str
-    due: str
-    confidence: str
+    why: str
     severity: str
+    planted: bool = False
+    extended: bool = False
     hipaa: tuple[Cite, ...] = ()
     legacy_matches: tuple[str, ...] = ()
 
-    def to_dict(self) -> dict[str, Any]:
-        """Flat view for callers that used the old dict-based rule table."""
-        return {
-            "rule_id": self.rule_id,
-            "group": self.group,
-            "title": self.title,
-            "lane": self.lane,
-            "ask": self.ask,
-            "proof": self.proof,
-            "due": self.due,
-            "confidence": self.confidence,
-            "severity": self.severity,
-            "legacy_matches": self.legacy_matches,
-        }
+
+def _rule(rule_id: str, group: str, **fields: Any) -> Rule:
+    return Rule(rule_id=rule_id, group=group, hipaa=cites_for(group), **fields)
 
 
-def _rule(
-    rule_id: str,
-    group: str,
-    *,
-    title: str | None,
-    lane: str,
-    ask: str,
-    proof: str,
-    due: str,
-    confidence: str,
-    severity: str,
-    legacy_matches: tuple[str, ...] = (),
-) -> Rule:
-    return Rule(
-        rule_id=rule_id,
-        group=group,
-        title=title,
-        lane=lane,
-        ask=ask,
-        proof=proof,
-        due=due,
-        confidence=confidence,
-        severity=severity,
-        hipaa=cites_for(group),
-        legacy_matches=legacy_matches,
-    )
+# Rules the lab builds on purpose. Everything else is a Samba default or a side
+# effect of how the lab is set up (see docs/HOW-IT-WORKS.md).
+PLANTED = frozenset(
+    {
+        "SUPPLY-KNOWN-BAD-PACKAGE",  # scripts/seed-scenario.sh
+        "SHR-PATIENT-ADJACENT",  # samba-dc/provision-shares.sh seeds the CSVs
+        "EP-ADJACENT-EXPORT",  # endpoint/entrypoint.sh copy loop
+        "EP-CACHED-SHARE-FILE",  # same copy loop
+        "IDN-DISABLED-ACCOUNT",  # svc-backup is created disabled
+        "EHR-SCRIBE-NO-BAA",  # clinic-ehr scribe endpoint
+        "EHR-PUBLIC-INTAKE",  # clinic-ehr public intake form
+    }
+)
 
+# Core rules also hidden by default because they mostly report lab noise.
+EXTENDED_NOISE = frozenset({"IDN-DORMANT-ACCOUNT", "AUTH-NONPASSWORD-FAILURE"})
 
 # Order is documentation only; legacy matching uses LEGACY_ORDER below.
 RULES: dict[str, Rule] = {
@@ -170,47 +161,35 @@ RULES: dict[str, Rule] = {
             "SUPPLY-KNOWN-BAD-PACKAGE",
             "supply",
             title="Known-compromised package on an endpoint",
-            lane="MSP + practice owner",
-            ask="Remove or replace the flagged package, then re-scan the endpoint.",
-            proof="Remediated lockfile + clean scan receipt",
-            due="7 days",
-            confidence="Verified",
+            ask="Remove the package, rebuild the lockfile from a clean version, and scan again.",
+            why="The package ran with that user's rights on a machine that can reach the file shares.",
             severity="high",
             legacy_matches=("known-compromised package",),
         ),
         _rule(
             "EHR-SCRIBE-NO-BAA",
             "scribe",
-            title="AI scribe transmissions without verified BAA",
-            lane="Practice owner + scribe vendor",
-            ask="Obtain a signed BAA and subprocessor list before any expansion.",
-            proof="Signed BAA + subprocessor list",
-            due="7 days",
-            confidence="Observed",
+            title="AI scribe transmissions without a verified BAA",
+            ask="Get a signed BAA and a subprocessor list before sending more data.",
+            why="Encounter data is leaving the EHR for a vendor with no business associate agreement on file.",
             severity="high",
             legacy_matches=("scribe transmission",),
         ),
         _rule(
             "EP-ADJACENT-EXPORT",
             "endpoint",
-            title="Patient-adjacent exports cached on endpoints",
-            lane="MSP + front office",
-            ask="Remove local copies and document a share-only workflow.",
-            proof="Cleanup confirmation + workflow note",
-            due="7 days",
-            confidence="Verified",
+            title="Patient-adjacent exports copied to endpoints",
+            ask="Delete the local copies and open the files on the share instead.",
+            why="Desktop copies sit outside the share's access rules and are easy to lose or forward.",
             severity="high",
             legacy_matches=("on local desktop",),
         ),
         _rule(
             "SHR-PATIENT-ADJACENT",
             "shares",
-            title="Patient-adjacent data on file shares",
-            lane="Practice owner + MSP",
-            ask="Confirm business need per export; move to minimal-access share or remove.",
-            proof="Share ACL export + owner signoff",
-            due="14 days",
-            confidence="Verified",
+            title="Patient-adjacent files on file shares",
+            ask="Confirm each file is needed, then move it to a restricted share or delete it.",
+            why="Files named like patient exports sit on a general file share, outside the EHR's audit trail.",
             severity="high",
             legacy_matches=("patient-adjacent data on file share",),
         ),
@@ -218,23 +197,17 @@ RULES: dict[str, Rule] = {
             "EHR-PUBLIC-INTAKE",
             "intake",
             title="Public web intake form in use",
-            lane="MSP + web vendor",
-            ask="Confirm TLS, retention, and access control for the intake form.",
-            proof="Vendor security page + retention statement",
-            due="30 days",
-            confidence="Observed",
+            ask="Check TLS, retention, and who can read submissions.",
+            why="A public form collects personal details, so transport and retention decide the exposure.",
             severity="medium",
             legacy_matches=("public web intake submission",),
         ),
         _rule(
             "AUTH-FAILURES",
             "auth",
-            title="Authentication failures in the review window",
-            lane="MSP",
-            ask="Review the failure source and any inbound authentication attempts.",
-            proof="Auth log summary",
-            due="14 days",
-            confidence="Observed",
+            title="Password failures in the review window",
+            ask="Find the source of the failures in the domain controller log.",
+            why="Repeated password failures can mean someone is guessing, or a service has a stale password.",
             severity="medium",
             legacy_matches=("auth failures",),
         ),
@@ -242,23 +215,17 @@ RULES: dict[str, Rule] = {
             "IDN-ADMIN-GROUP",
             "admin",
             title="Admin-equivalent group membership",
-            lane="MSP",
-            ask="Confirm business need; enforce MFA on admin-equivalent access.",
-            proof="Access review signoff + MFA evidence",
-            due="30 days",
-            confidence="Verified",
+            ask="Confirm who needs it and require MFA for those accounts.",
+            why="One stolen password from this group reaches everything the group can reach.",
             severity="medium",
             legacy_matches=("SG-IT membership",),
         ),
         _rule(
             "IDN-DORMANT-ACCOUNT",
             "dormant",
-            title="Dormant enabled accounts",
-            lane="MSP",
+            title="Enabled accounts that never logged on",
             ask="Disable or document each unused account.",
-            proof="Account disposition list",
-            due="30 days",
-            confidence="Verified",
+            why="Nobody watches an unused account, so abuse of it goes unnoticed.",
             severity="low",
             legacy_matches=("never logged on",),
         ),
@@ -266,96 +233,74 @@ RULES: dict[str, Rule] = {
             "IDN-DISABLED-ACCOUNT",
             "disabled",
             title="Disabled accounts still present",
-            lane="Practice owner",
-            ask="Confirm disabled accounts are still required; remove if not.",
-            proof="Offboarding record",
-            due="90 days",
-            confidence="Verified",
+            ask="Confirm each disabled account is still needed; delete it if not.",
+            why="A disabled account left in the directory can be switched back on by mistake.",
             severity="info",
             legacy_matches=("disabled account present",),
         ),
         _rule(
             "EP-CACHED-SHARE-FILE",
             "cached",
-            title="Share files cached on supporting endpoints",
-            lane="Practice owner",
-            ask="Confirm endpoint access scope; remove cached data if not needed.",
-            proof="Access decision note",
-            due="60 days",
-            confidence="Verified",
+            title="Share files cached on endpoints",
+            ask="Confirm the endpoint should hold this data; remove the cache if not.",
+            why="Cached copies widen the set of machines that hold share data.",
             severity="info",
             legacy_matches=("cached locally",),
         ),
         # Rules whose findings stay as individual "other" rows. Their title is
-        # the finding detail, so the specific account/path/error is never lost.
+        # the finding detail, so the specific account, path or error shows.
         _rule(
             "AUTH-NONPASSWORD-FAILURE",
             "other",
             title=None,
-            lane="MSP",
-            ask="Identify the source of the non-password authentication failure.",
-            proof="Auth log summary",
-            due="14 days",
-            confidence="Observed",
+            ask="Find the source of the failure in the domain controller log.",
+            why="",
             severity="low",
         ),
         _rule(
             "AUTH-LOG-READ-FAILED",
             "other",
             title=None,
-            lane="MSP",
-            ask="Restore access to the domain controller audit log and re-run the pass.",
-            proof="Successful collection receipt",
-            due="7 days",
-            confidence="Unverified",
+            ask="Restore access to the domain controller audit log and run the pass again.",
+            why="",
             severity="info",
         ),
         _rule(
             "EHR-PORTAL-UNREACHABLE",
             "other",
             title=None,
-            lane="Web vendor",
-            ask="Confirm the clinic portal is reachable from the collector and re-run.",
-            proof="Portal health check",
-            due="7 days",
-            confidence="Unverified",
+            ask="Check that the portal is reachable from the collector and run again.",
+            why="",
             severity="medium",
         ),
         _rule(
             "EP-UNREADABLE-COPY",
             "other",
             title=None,
-            lane="MSP",
-            ask="Confirm the file is not patient-adjacent or explain why it is unreadable.",
-            proof="Access decision note",
-            due="30 days",
-            confidence="Observed",
+            ask="Confirm the file is not patient-adjacent, or explain why it is unreadable.",
+            why="",
             severity="low",
         ),
         _rule(
             "IDN-STALE-ACCOUNT",
             "other",
             title=None,
-            lane="MSP",
             ask="Confirm the account is still needed; disable or document it.",
-            proof="Account disposition list",
-            due="30 days",
-            confidence="Verified",
+            why="",
             severity="medium",
         ),
     )
 }
+RULES = {
+    rule_id: replace(rule, planted=rule_id in PLANTED, extended=rule_id in EXTENDED_NOISE)
+    for rule_id, rule in RULES.items()
+}
 
-# Rules contributed by the policy, ACL, privilege and hygiene sections. Each
-# group shares a lane/ask/proof/due; the per-rule title and severity carry the
-# specific control so consolidated rows stay meaningful.
-_CONTRIBUTED = {
+# Extended checks, one block per group: (ask, why, {rule_id: (title, severity)}).
+_EXTENDED = {
     "policy": (
-        "MSP + practice owner",
-        "Review the domain password and lockout policy against the baseline and update it.",
-        "Updated password policy export",
-        "30 days",
-        "Verified",
+        "Compare the domain password and lockout policy with the baseline and update it.",
+        "Weak password rules make guessing and reuse easier.",
         {
             "POL-MIN-LENGTH": ("Password minimum length below baseline", "medium"),
             "POL-COMPLEXITY": ("Password complexity disabled or unknown", "low"),
@@ -370,11 +315,8 @@ _CONTRIBUTED = {
         },
     ),
     "acl": (
-        "MSP + practice owner",
-        "Confirm the business need for share access and tighten the ACL to the documented groups.",
-        "Share ACL export + owner signoff",
-        "14 days",
-        "Verified",
+        "Confirm who needs share access and tighten the ACL to the documented groups.",
+        "Share permissions wider than the access model let the wrong people read or change files.",
         {
             "ACL-EVERYONE-WRITE": ("Everyone can write to a share", "high"),
             "ACL-AUTHENTICATED-WRITE": ("Authenticated Users can write to a share", "high"),
@@ -395,24 +337,18 @@ _CONTRIBUTED = {
         },
     ),
     "svc": (
-        "MSP",
-        "Rotate the credential, remove unnecessary SPNs or pre-auth exemptions, and restrict the account.",
-        "Account configuration export",
-        "7 days",
-        "Verified",
+        "Rotate the credential, drop unneeded SPNs or pre-auth exemptions, and restrict the account.",
+        "Service accounts with weak settings are common attack targets.",
         {
             "PRIV-KERBEROASTABLE": ("Service principal exposed to Kerberoasting", "medium"),
-            "PRIV-PASSWORD-NEVER-EXPIRES": ("Privileged/service password never expires", "medium"),
+            "PRIV-PASSWORD-NEVER-EXPIRES": ("Privileged or service password never expires", "medium"),
             "PRIV-NO-PREAUTH": ("Account does not require Kerberos pre-authentication", "high"),
             "PRIV-REVERSIBLE-ENCRYPTION": ("Account permits reversible password encryption", "high"),
         },
     ),
-    "admin": (
-        "MSP",
-        "Confirm the privileged entitlement and use a separate admin account for endpoints.",
-        "Access review signoff",
-        "30 days",
-        "Verified",
+    "priv": (
+        "Confirm the privileged access and use a separate admin account on endpoints.",
+        "Privileged accounts need extra care because one stolen password reaches everything.",
         {
             "PRIV-ADMIN-NEVER-LOGON": ("Privileged account has never logged on", "medium"),
             "PRIV-ADMIN-INTERACTIVE": ("Privileged account used on an endpoint", "medium"),
@@ -421,11 +357,8 @@ _CONTRIBUTED = {
         },
     ),
     "hygiene": (
-        "MSP",
-        "Harden the flagged protocol or signing setting and re-run the evidence pass.",
-        "Configuration export / receipt",
-        "30 days",
-        "Verified",
+        "Harden the flagged protocol or signing setting and run the pass again.",
+        "Old protocols and settings on the domain controller weaken every login.",
         {
             "HYG-DOMAIN-FUNCTION-LEVEL": ("Domain functional level below baseline", "low"),
             "HYG-KRBTGT-AGE": ("krbtgt password older than baseline", "medium"),
@@ -439,8 +372,8 @@ _CONTRIBUTED = {
 }
 
 # A rule inherits its group's cites. Where a rule is plainly about something more
-# (or less) specific, override it so a packet row does not cite e.g. encryption
-# for a "minimum length too short" finding.
+# (or less) specific, override it so a row does not cite e.g. encryption for a
+# "minimum length too short" finding.
 RULE_CITE_OVERRIDES: dict[str, tuple[Cite, ...]] = {
     "PRIV-NO-PREAUTH": (AUTHENTICATION, ACCESS_MGMT),
     "HYG-DOMAIN-FUNCTION-LEVEL": (AUTHENTICATION,),
@@ -453,39 +386,17 @@ RULE_CITE_OVERRIDES: dict[str, tuple[Cite, ...]] = {
     "HYG-LDAP-STRONG-AUTH": (TRANSMISSION, AUTHENTICATION),
 }
 
-for _group, (_lane, _ask, _proof, _due, _confidence, _entries) in _CONTRIBUTED.items():
+for _group, (_ask, _why, _entries) in _EXTENDED.items():
     for _rule_id, (_title, _severity) in _entries.items():
-        _contributed = _rule(
-            _rule_id,
-            _group,
-            title=_title,
-            lane=_lane,
-            ask=_ask,
-            proof=_proof,
-            due=_due,
-            confidence=_confidence,
-            severity=_severity,
-        )
+        RULES[_rule_id] = _rule(_rule_id, _group, title=_title, ask=_ask, why=_why, severity=_severity, extended=True)
         if _rule_id in RULE_CITE_OVERRIDES:
-            _contributed = replace(_contributed, hipaa=RULE_CITE_OVERRIDES[_rule_id])
-        RULES[_contributed.rule_id] = _contributed
+            RULES[_rule_id] = replace(RULES[_rule_id], hipaa=RULE_CITE_OVERRIDES[_rule_id])
 
 
-# Rule ids with no direct match used to render as an unmapped "other" row.
-DEFAULT_RULE = _rule(
-    "",
-    "other",
-    title=None,
-    lane="Practice owner",
-    ask="Review the item and assign an owner.",
-    proof="Review note",
-    due="30 days",
-    confidence="Observed",
-    severity="info",
-)
+# Rule ids with no direct match render as an unmapped "other" row.
+DEFAULT_RULE = _rule("", "other", title=None, ask="Review the item and decide on an owner.", why="", severity="info")
 
-# The old substring table's order, preserved so legacy snapshots map exactly as
-# they did before rule ids existed.
+# The old substring table's order, kept so legacy snapshots map as they always did.
 LEGACY_ORDER = (
     "SUPPLY-KNOWN-BAD-PACKAGE",
     "EHR-SCRIBE-NO-BAA",
@@ -500,8 +411,8 @@ LEGACY_ORDER = (
 )
 
 
-# Rule ids that were renamed after snapshots carrying them existed. Old evidence
-# must keep rendering as the same row, so resolution maps the old id forward.
+# Rule ids renamed after snapshots carrying them existed. Old evidence must keep
+# rendering as the same row, so resolution maps the old id forward.
 RENAMED_RULE_IDS: dict[str, str] = {"HYG-KRBTOG-AGE": "HYG-KRBTGT-AGE"}
 
 
