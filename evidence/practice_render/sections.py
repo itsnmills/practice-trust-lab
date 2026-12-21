@@ -169,14 +169,15 @@ def supporting_section(snap: dict[str, Any]) -> str:
                 f"<td class='mono right'>{esc(copy.get('sha256_16') or 'hash unavailable')}</td></tr>"
             )
     endpoint_rows = endpoint_rows or "<tr><td colspan='3' class='muted'>No local copies detected.</td></tr>"
-    supply_rows = (
-        "".join(
-            f"<tr><td class='mono hot'>{esc((f.get('severity') or 'medium').upper())}</td>"
-            f"<td class='mono'>{esc(f.get('package'))}@{esc(f.get('version'))}</td>"
-            f"<td>{esc(f.get('ecosystem'))}</td><td>{esc(f.get('catalog'))}</td></tr>"
-            for f in supply.get("findings", [])
-        )
-        or "<tr><td colspan='4' class='muted'>No known-bad packages found.</td></tr>"
+    supply_rows = "".join(
+        f"<tr><td class='mono hot'>{esc((f.get('severity') or 'medium').upper())}</td>"
+        f"<td class='mono'>{esc(f.get('package'))}@{esc(f.get('version'))}</td>"
+        f"<td>{esc(f.get('ecosystem'))}</td><td>{esc(f.get('catalog'))}</td></tr>"
+        for f in supply.get("findings", [])
+    ) or (
+        f"<tr><td colspan='4' class='muted'>Scan incomplete: {esc(supply.get('detail') or 'scanner error')}.</td></tr>"
+        if supply.get("status") == "error"
+        else "<tr><td colspan='4' class='muted'>No known-bad packages found.</td></tr>"
     )
     scanner = esc(supply.get("scanner", "lockfile check"))
 

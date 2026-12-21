@@ -9,7 +9,7 @@ Changes to Practice Trust Lab, newest first. The format follows [Keep a Changelo
 - **The packet is a lab report.** It is now "Practice Trust Lab: evidence run". Each row shows what was found, where, why it matters, how to fix it, one rough HIPAA pointer, and a Planted / Not planted tag. The summary tiles count table rows. The drift section is its own section.
 - **Extra detections are off by default.** Password policy, share ACLs, privileged accounts and domain hygiene still run. Their rows, plus the "never logged on" and non-password auth rows, appear only with `--extended`, in an appendix with `X-nn` refs.
 - **Snapshot format renamed** to `practice-trust-lab.snapshot/1`. The loader still reads `velari.practice-snapshot/0.2` and `0.3`. Console scripts are now `ptl-collect` and `ptl-render`.
-- **Supply-chain check is built in.** It reads `package-lock.json` files against a short known-bad list. Bumblebee is optional.
+- **Supply-chain check is built in.** It reads `package-lock.json` files against a short known-bad list. Bumblebee is optional. A lockfile it cannot read is reported as not checked (status `error`, a `section_errors` entry, so `--strict` fails), never as a clean scan.
 - **node-ipc 10.1.1 is described correctly:** the 2022 protestware release (CVE-2022-23812), not the May 2026 credential-stealer incident, which affected other versions.
 - **Docs cut down** to ARCHITECTURE, HOW-IT-WORKS, THREAT-MODEL and LAB-SECURITY. README and CONTRIBUTING rewritten.
 

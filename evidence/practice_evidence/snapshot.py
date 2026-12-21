@@ -150,6 +150,10 @@ def build(ts: datetime, hours: int = 24, skip_supply_chain: bool = False) -> dic
             value = fallback()
         collected[name] = value
         snapshot[name] = value
+    supply = snapshot["supply_chain"]
+    if supply.get("status") == "error" and "supply_chain" not in errors:
+        # The scanner ran but did not check everything: --strict must see the gap.
+        errors["supply_chain"] = supply.get("detail") or "supply-chain scan did not complete"
     if errors:
         snapshot["section_errors"] = errors
     snapshot["findings"], snapshot["finding_counts"] = merge_findings(snapshot)

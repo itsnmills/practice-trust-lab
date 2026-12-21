@@ -407,3 +407,28 @@ def test_freshly_built_snapshot_validates(tmp_path, monkeypatch):
     assert doc["schema"] == SCHEMA
     assert "policy" in doc and "acls" in doc and "privilege" in doc and "hygiene" in doc
     assert errors(schema.validate_snapshot(doc)) == []
+
+
+def test_incomplete_supply_chain_scan_is_a_section_error(tmp_path, monkeypatch):
+    sys.path.insert(0, str(ROOT / "tests" / "e2e"))
+    from practice_evidence import snapshot
+    from practice_evidence.runner import use_runner
+    from practice_evidence.sections import supply_chain
+    from practice_render.sections import supporting_section
+    from support import NOW, FakeLab
+
+    lab = FakeLab(tmp_path, monkeypatch)
+    lab.set_ehr("run1")
+    detail = "1 lockfile(s) not checked: app/package-lock.json (invalid JSON)"
+    monkeypatch.setattr(
+        supply_chain,
+        "collect",
+        lambda: {"scanner": "builtin-lockfile", "status": "error", "detail": detail, "findings": []},
+    )
+    with use_runner(lab.runner("run1")):
+        doc = snapshot.build(NOW, hours=24)
+
+    assert doc["section_errors"]["supply_chain"] == detail
+    html = supporting_section(doc)
+    assert "Scan incomplete" in html
+    assert "No known-bad packages found" not in html

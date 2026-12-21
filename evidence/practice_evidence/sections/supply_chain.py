@@ -116,8 +116,13 @@ def _locked_versions(lock: dict[str, Any]) -> set[tuple[str, str]]:
     return found
 
 
-def scan_lockfiles(roots: list[Path], lab_root: str = str(LAB_ROOT)) -> list[Finding]:
-    """Built-in scan: find lockfiles under each root and flag pins that are in KNOWN_BAD."""
+def scan_lockfiles(roots: list[Path], lab_root: str = str(LAB_ROOT), unread: list[str] | None = None) -> list[Finding]:
+    """Built-in scan: find lockfiles under each root and flag pins that are in KNOWN_BAD.
+
+    A lockfile that is too large, unreadable or not a JSON object is not checked. Its
+    relative path and the reason are appended to ``unread`` so the caller can report
+    the gap instead of a clean result.
+    """
     findings: list[Finding] = []
     for root in roots:
         for dirpath, dirnames, filenames in os.walk(root):
@@ -125,20 +130,30 @@ def scan_lockfiles(roots: list[Path], lab_root: str = str(LAB_ROOT)) -> list[Fin
             if LOCKFILE not in filenames:
                 continue
             lockfile = Path(dirpath) / LOCKFILE
+            rel = _relative(str(lockfile), lab_root)
             try:
                 if lockfile.stat().st_size > MAX_LOCKFILE_BYTES:
+                    if unread is not None:
+                        unread.append(f"{rel} (too large)")
                     continue
                 lock = json.loads(lockfile.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+            except OSError:
+                if unread is not None:
+                    unread.append(f"{rel} (unreadable)")
+                continue
+            except ValueError:
+                if unread is not None:
+                    unread.append(f"{rel} (invalid JSON)")
                 continue
             if not isinstance(lock, dict):
+                if unread is not None:
+                    unread.append(f"{rel} (not a JSON object)")
                 continue
             project = _relative(dirpath, lab_root)
             for name, version in sorted(_locked_versions(lock)):
                 catalog = KNOWN_BAD.get((name, version))
                 if catalog:
-                    source = _relative(str(lockfile), lab_root)
-                    findings.append(_bad_finding(name, version, "npm", project, source, catalog))
+                    findings.append(_bad_finding(name, version, "npm", project, rel, catalog))
     return findings
 
 
@@ -172,12 +187,23 @@ def _collect_bumblebee(timeout: int) -> dict[str, Any]:
     }
 
 
+def collect_builtin(roots: list[Path], lab_root: str = str(LAB_ROOT)) -> dict[str, Any]:
+    """Run the built-in lockfile scan. Any lockfile it could not check makes the status "error"."""
+    unread: list[str] = []
+    findings = dump_findings(scan_lockfiles(roots, lab_root, unread))
+    detail = None
+    if unread:
+        shown = ", ".join(unread[:5]) + (f", and {len(unread) - 5} more" if len(unread) > 5 else "")
+        detail = f"{len(unread)} lockfile(s) not checked: {shown}"
+    return {
+        "scanner": "builtin-lockfile",
+        "status": "error" if unread else "complete",
+        "detail": detail,
+        "findings": findings,
+    }
+
+
 def collect(timeout: int = 180) -> dict[str, Any]:
     if BIN.exists():
         return _collect_bumblebee(timeout)
-    return {
-        "scanner": "builtin-lockfile",
-        "status": "complete",
-        "detail": None,
-        "findings": dump_findings(scan_lockfiles(SCAN_ROOTS)),
-    }
+    return collect_builtin(SCAN_ROOTS)

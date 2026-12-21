@@ -283,6 +283,26 @@ def test_lockfile_check_ignores_clean_pins_bad_json_and_node_modules(tmp_path):
     assert supply_chain.scan_lockfiles([tmp_path], str(tmp_path)) == []
 
 
+def test_lockfile_check_reports_lockfiles_it_could_not_read(tmp_path):
+    _write_lock(tmp_path, "clean", packages={"node_modules/node-ipc": {"version": "10.1.3"}})
+    (tmp_path / "broken").mkdir()
+    (tmp_path / "broken" / "package-lock.json").write_text("{not js", encoding="utf-8")
+    (tmp_path / "list").mkdir()
+    (tmp_path / "list" / "package-lock.json").write_text("[]", encoding="utf-8")
+    result = supply_chain.collect_builtin([tmp_path], str(tmp_path))
+    assert result["status"] == "error"
+    assert result["findings"] == []
+    assert "2 lockfile(s) not checked" in result["detail"]
+    assert "broken/package-lock.json (invalid JSON)" in result["detail"]
+    assert "list/package-lock.json (not a JSON object)" in result["detail"]
+
+
+def test_lockfile_check_is_complete_when_every_lockfile_was_read(tmp_path):
+    _write_lock(tmp_path, "clean", packages={"node_modules/node-ipc": {"version": "10.1.3"}})
+    result = supply_chain.collect_builtin([tmp_path], str(tmp_path))
+    assert (result["status"], result["detail"], result["findings"]) == ("complete", None, [])
+
+
 def test_known_bad_list_only_has_versions_with_a_cited_source():
     for (package, version), text in supply_chain.KNOWN_BAD.items():
         assert package and version and ("CVE-" in text or "GHSA-" in text), (package, version)
