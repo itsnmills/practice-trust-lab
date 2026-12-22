@@ -419,7 +419,7 @@ def test_incomplete_supply_chain_scan_is_a_section_error(tmp_path, monkeypatch):
 
     lab = FakeLab(tmp_path, monkeypatch)
     lab.set_ehr("run1")
-    detail = "1 lockfile(s) not checked: app/package-lock.json (invalid JSON)"
+    detail = "1 path(s) not checked: app/package-lock.json (invalid JSON)"
     monkeypatch.setattr(
         supply_chain,
         "collect",
@@ -432,3 +432,25 @@ def test_incomplete_supply_chain_scan_is_a_section_error(tmp_path, monkeypatch):
     html = supporting_section(doc)
     assert "Scan incomplete" in html
     assert "No known-bad packages found" not in html
+
+
+def _supply_html(**supply) -> str:
+    from practice_render.sections import supporting_section
+
+    return supporting_section(
+        {"supply_chain": {"scanner": "builtin-lockfile", "detail": None, "findings": [], **supply}}
+    )
+
+
+def test_packet_shows_an_incomplete_scan_next_to_findings():
+    bad = {"severity": "high", "package": "node-ipc", "version": "10.1.1", "ecosystem": "npm", "catalog": "x"}
+    html = _supply_html(status="error", detail="1 path(s) not checked: a", findings=[bad])
+    assert "node-ipc@10.1.1" in html
+    assert "Scan incomplete: 1 path(s) not checked: a." in html
+
+
+def test_packet_says_none_found_only_after_a_complete_scan():
+    clean = "No known-bad packages found"
+    assert clean in _supply_html(status="complete")
+    assert clean not in _supply_html(status="skipped")
+    assert "Not checked" in _supply_html(status="skipped")

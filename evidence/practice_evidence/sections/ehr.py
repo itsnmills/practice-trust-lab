@@ -69,7 +69,10 @@ def collect() -> dict[str, Any]:
 
     events = count_events(EHR_LOG)
     findings += event_findings(events)
+    log_missing = not EHR_LOG.exists()
     return {
+        "status": "error" if log_missing else "complete",
+        "detail": "EHR audit log not found; intake and scribe events were not counted" if log_missing else None,
         "health": health,
         "events": events,
         "scribe_transmissions": events.get("scribe_transmission", 0),

@@ -158,7 +158,7 @@ def test_registry_fields_are_stable_exports():
     assert DEFAULT_RULE.severity in SEVERITY_ORDER
 
 
-RULE_ID_RE = re.compile(r"^(?:POL|ACL|PRIV|HYG|IDN|SHR|EP|EHR|AUTH|SUPPLY)-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
+RULE_ID_RE = re.compile(r"^(?:POL|ACL|PRIV|HYG|IDN|SHR|SITE|EP|EHR|AUTH|SUPPLY)-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
 
 
 def declared_rule_ids() -> set[str]:

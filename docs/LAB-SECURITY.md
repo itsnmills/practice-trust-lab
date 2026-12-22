@@ -25,6 +25,7 @@ The collector's own guarantees and limits are in
 | No MFA path for `SG-IT` (admin-equivalent) | `samba-dc/populate-domain.sh` | Admin-equivalent finding |
 | Anonymous LDAP/global-catalog listeners and a plaintext directory | `samba-dc` published ports | Realistic AD lab surface; the lab never claims LDAP hardening |
 | Endpoint working copies of clinical exports | sync loop in `endpoint/entrypoint.sh` | Endpoint-copy finding |
+| One group that can read every site folder of `BillingExports`, and exports kept 95 and 120 days | `samba-dc/provision-shares.sh` | `SITE-CROSS-SITE-READ` and `SITE-EXPORT-RETENTION` findings |
 | Single DC, no segmentation, no EDR/backup telemetry | whole lab | Stated out of scope in THREAT-MODEL.md |
 
 The mock EHR also stores whatever synthetic names and reasons a visitor submits.

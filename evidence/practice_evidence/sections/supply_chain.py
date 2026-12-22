@@ -119,13 +119,20 @@ def _locked_versions(lock: dict[str, Any]) -> set[tuple[str, str]]:
 def scan_lockfiles(roots: list[Path], lab_root: str = str(LAB_ROOT), unread: list[str] | None = None) -> list[Finding]:
     """Built-in scan: find lockfiles under each root and flag pins that are in KNOWN_BAD.
 
-    A lockfile that is too large, unreadable or not a JSON object is not checked. Its
-    relative path and the reason are appended to ``unread`` so the caller can report
-    the gap instead of a clean result.
+    A lockfile that is too large, unreadable or not a JSON object is not checked, and
+    neither is a folder that is missing or cannot be opened. The relative path and the
+    reason are appended to ``unread`` so the caller can report the gap instead of a
+    clean result.
     """
     findings: list[Finding] = []
+
+    def folder_error(exc: OSError) -> None:
+        if unread is not None:
+            reason = "folder missing" if isinstance(exc, FileNotFoundError) else "folder unreadable"
+            unread.append(f"{_relative(str(exc.filename), lab_root)} ({reason})")
+
     for root in roots:
-        for dirpath, dirnames, filenames in os.walk(root):
+        for dirpath, dirnames, filenames in os.walk(root, onerror=folder_error):
             dirnames[:] = sorted(d for d in dirnames if d != "node_modules")
             if LOCKFILE not in filenames:
                 continue
@@ -188,13 +195,13 @@ def _collect_bumblebee(timeout: int) -> dict[str, Any]:
 
 
 def collect_builtin(roots: list[Path], lab_root: str = str(LAB_ROOT)) -> dict[str, Any]:
-    """Run the built-in lockfile scan. Any lockfile it could not check makes the status "error"."""
+    """Run the built-in lockfile scan. Anything it could not check makes the status "error"."""
     unread: list[str] = []
     findings = dump_findings(scan_lockfiles(roots, lab_root, unread))
     detail = None
     if unread:
         shown = ", ".join(unread[:5]) + (f", and {len(unread) - 5} more" if len(unread) > 5 else "")
-        detail = f"{len(unread)} lockfile(s) not checked: {shown}"
+        detail = f"{len(unread)} path(s) not checked: {shown}"
     return {
         "scanner": "builtin-lockfile",
         "status": "error" if unread else "complete",

@@ -12,7 +12,7 @@ Real clinics are off limits for practice, and healthcare security problems are e
 
 - A Samba Active Directory domain (`millslab.internal`) with OUs, AGDLP groups and a lockout policy
 - Three domain-joined machines: a clinical workstation, a front desk PC and an MSP admin jump box
-- Three file shares with AD-group permissions
+- Four file shares with AD-group permissions, one of them a central billing share with a folder per site
 - A mock EHR with a public intake form and an AI scribe simulation
 - A collector that reads all of it without changing anything
 - An HTML packet of the findings, and a hash-chained ledger of each run
@@ -29,6 +29,8 @@ The packet tags each row "Planted" or "Not planted". Details are in [docs/HOW-IT
 | AI scribe sends data to a vendor with an unverified BAA | `EHR-SCRIBE-NO-BAA` | Get a signed BAA first |
 | Public intake form with no stated retention | `EHR-PUBLIC-INTAKE` | Confirm TLS and retention |
 | A disabled service account left in the directory | `IDN-DISABLED-ACCOUNT` | Delete it |
+| Three sites drop daily exports on one billing share, and one front desk group can read all of them | `SITE-CROSS-SITE-READ` | One group per site folder |
+| Daily exports kept for 95 and 120 days | `SITE-EXPORT-RETENTION` | Set a retention rule and delete old exports |
 
 One row is not planted: the admin-equivalent `SG-IT` group. It exists because someone has to administer the lab. The extended checks add more findings that are not planted, such as the domain functional level.
 
@@ -59,12 +61,12 @@ planted: one intake submission and one scribe run in clinic-ehr
 desktop copies present
 
 ==> 4/4 Collect evidence and render the packet
-findings: high=7, info=1, low=12, medium=3
+findings: high=8, info=1, low=12, medium=5
 
 Packet: file:///.../practice-trust-lab/evidence/latest.html
 ```
 
-That is 23 findings. The packet groups the core ones into 7 rows (6 planted, 1 not). The other 13 are the extended checks and are hidden.
+That is 26 findings. The packet groups the core ones into 9 rows (8 planted, 1 not). The other 13 are the extended checks and are hidden.
 
 To see drift, fix one planted issue and run again. I bumped `node-ipc` from the bad `10.1.1` to the patched `10.1.3` in the front desk lockfile, then ran `./scripts/run-evidence.sh`. The packet's "Change since the last run" section said:
 
