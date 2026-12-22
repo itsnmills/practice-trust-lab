@@ -61,14 +61,15 @@ out=$(samba-tool group add DL-ClinicalShare-RW --group-scope=Domain --groupou="O
 
 # --- Users ----------------------------------------------------------------
 # sam;first;last;ou;group;known  (known=tech password, no forced change:
-# those accounts get used interactively in demos)
+# those accounts get used interactively in demos. dpark works the front desk at
+# site-main and is the login verify-boundaries.sh uses to test cross-site reads)
 USERS='
 malvarez;Maria;Alvarez;Clinical;SG-Clinical;no
 jchen;James;Chen;Clinical;SG-Clinical;yes
 sokafor;Sarah;Okafor;Clinical;SG-Clinical;no
 etran;Emily;Tran;Clinical;SG-Clinical;no
 kwhite;Karen;White;Clinical;SG-Clinical;no
-dpark;David;Park;Front Office;SG-FrontOffice;no
+dpark;David;Park;Front Office;SG-FrontOffice;yes
 lnguyen;Lisa;Nguyen;Front Office;SG-FrontOffice;no
 rhayes;Robert;Hayes;Front Office;SG-FrontOffice;no
 aruiz;Angela;Ruiz;Front Office;SG-FrontOffice;no

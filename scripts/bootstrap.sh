@@ -119,6 +119,7 @@ Next steps:
   scripts/verify-boundaries.sh   assert the documented access boundaries
   scripts/run-evidence.sh        collect an evidence snapshot and render the packet
   (or run scripts/demo.sh to do the seed and evidence steps in one go)
+  scripts/demo-fix.sh            fix the site exports, prove it, and show what changed
 
 Then open: evidence/latest.html
 Tear down:  scripts/teardown.sh (add --dry-run to preview)

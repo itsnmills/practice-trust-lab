@@ -42,6 +42,9 @@ MULTI_SITE_SHARES: dict[str, dict[str, Any]] = {
 }
 # How long a dated export may stay before the sites section flags it.
 EXPORT_RETENTION_DAYS = 30
+# Single-file ACLs read per share. Each one is a separate command, so a very full share
+# would stall the run. Files past the limit are reported as not checked.
+MAX_SITE_FILE_ACLS = 200
 
 # Domain hygiene baselines.  Samba AD caps the functional level at 2008 R2, so
 # the lab is expected to report this one by design.

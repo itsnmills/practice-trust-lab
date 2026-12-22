@@ -122,7 +122,7 @@ def _validate_exec(cmd: list[str]) -> None:
     if cmd == ["cat", _SMB_CONF]:
         return
     # Exact argv: no -delete, -exec, or any extra flag can ride along.
-    if cmd == ["find", "/srv/samba/shares", "-type", "f"]:
+    if cmd in (["find", "/srv/samba/shares", "-type", "f"], ["find", "/srv/samba/shares", "-type", "d"]):
         return
     if len(cmd) == 2 and cmd[0] == "sha256sum" and _is_share_path(cmd[1]):
         return

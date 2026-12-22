@@ -134,6 +134,33 @@ def extended_section(rows: list[dict[str, Any]]) -> str:
   </section>"""
 
 
+def site_folders(snap: dict[str, Any]) -> str:
+    """Who can open each site's export folder. Empty for snapshots with no per-site share."""
+    section = snap.get("sites") or {}
+    rows = ""
+    for share in section.get("shares") or []:
+        for site in share.get("sites") or []:
+            who = site.get("readers")
+            # None means the ACL could not be read. An empty list means only administrators.
+            names = "not checked" if who is None else ", ".join(who) or "administrators only"
+            rows += (
+                f"<tr><td class='mono'>{esc(share.get('name'))}/{esc(site.get('site'))}</td><td>{esc(names)}</td>"
+                f"<td class='mono right'>{esc(site.get('files'))}</td><td class='mono right'>{esc(site.get('oldest') or '--')}</td></tr>"
+            )
+    if not rows:
+        return ""
+    if section.get("status") != "complete":
+        note = f"Check incomplete: {section.get('detail') or 'no reason recorded'}."
+        rows += f"<tr><td colspan='4' class='muted'>{esc(note)}</td></tr>"
+    return f"""
+
+    <div class="subsec">
+      <h3>4.8 Site export folders</h3>
+      <table class="evidence-table"><thead><tr><th scope="col">Folder</th><th scope="col">Who can open it, besides administrators</th><th scope="col" class="right">Files</th><th scope="col" class="right">Oldest</th></tr></thead>
+      <tbody>{rows}</tbody></table>
+    </div>"""
+
+
 def supporting_section(snap: dict[str, Any]) -> str:
     identity = snap.get("identity", {})
     shares = snap.get("shares", {})
@@ -235,7 +262,7 @@ def supporting_section(snap: dict[str, Any]) -> str:
           <tr><td>Scribe transmission events (all time)</td><td class="mono right">{esc(ehr.get("scribe_transmissions", 0))}</td></tr>
         </tbody>
       </table>
-    </div>
+    </div>{site_folders(snap)}
   </section>"""
 
 

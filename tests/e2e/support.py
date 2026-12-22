@@ -184,6 +184,11 @@ class FakeLab:
             dexec("samba-tool", "user", "list"): "\n".join(users) + "\n",
             dexec("cat", "/etc/samba/smb.conf"): smb_conf,
             dexec("find", "/srv/samba/shares", "-type", "f"): read_fixture("find-shares.txt", scenario),
+            # The recorded scenario predates the per-site share, so give it one empty site folder.
+            dexec("find", "/srv/samba/shares", "-type", "d"): "/srv/samba/shares/billing-exports/site-main",
+            dexec(
+                "samba-tool", "ntacl", "get", "/srv/samba/shares/billing-exports/site-main", "--as-sddl"
+            ): "O:LAG:LAD:PAI(A;OICI;FA;;;LA)",
             dexec("samba-tool", "group", "list"): all_groups,
             dexec("samba-tool", "domain", "level", "show"): "Domain function level: (Windows) 2008 R2\n",
             dexec("samba-tool", "user", "show", "krbtgt"): f"pwdLastSet: {krbtgt_ticks}\n",
