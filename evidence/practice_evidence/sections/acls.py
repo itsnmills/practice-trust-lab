@@ -36,6 +36,9 @@ from .shares import parse_smb_conf
 SID_NAMES: dict[str, str] = {
     "S-1-1-0": "Everyone",
     "S-1-2-0": "Local",
+    "S-1-5-2": "Network",
+    "S-1-5-4": "Interactive",
+    "S-1-5-15": "This Organization",
     "S-1-3-0": "CREATOR OWNER",
     "S-1-3-1": "CREATOR GROUP",
     "S-1-3-4": "OWNER RIGHTS",
@@ -87,6 +90,8 @@ DOMAIN_RID_NAMES: dict[int, str] = {
 SDDL_ALIASES: dict[str, str] = {
     "WD": "S-1-1-0",
     "AN": "S-1-5-7",
+    "NU": "S-1-5-2",
+    "IU": "S-1-5-4",
     "AU": "S-1-5-11",
     "SY": "S-1-5-18",
     "LS": "S-1-5-19",
@@ -275,6 +280,7 @@ def parse_sddl(
         "group": tags.get("G", ""),
         "dacl_flags": "",
         "aces": [],
+        "unparsed_aces": 0,
         "null_dacl": False,
     }
     if "D" not in tags:
@@ -285,7 +291,11 @@ def parse_sddl(
     flag_match = re.match(r"([A-Z]*)", dacl)
     flags = flag_match.group(1) if flag_match else ""
     parsed["dacl_flags"] = flags
-    ace_blobs = _ACE_RE.findall(dacl[flag_match.end() :] if flag_match else dacl)
+    entries = dacl[flag_match.end() :] if flag_match else dacl
+    ace_blobs = _ACE_RE.findall(entries)
+    # Text left over means a cut-off or nested entry was not read in full.
+    if _ACE_RE.sub("", entries) and not entries.upper().startswith("NO_ACCESS"):
+        parsed["unparsed_aces"] += 1
     # "D:" with no ACEs, or the explicit NO_ACCESS_CONTROL marker, is a null
     # DACL (everyone full control).  An empty DACL that carries flags such as
     # "AI" is different: it denies everything and is not a null DACL.
@@ -295,8 +305,11 @@ def parse_sddl(
     for blob in ace_blobs:
         parts = blob.split(";")
         if len(parts) < 6:
+            parsed["unparsed_aces"] += 1
             continue
         ace_type, ace_flags, mask_raw, _object, _inherit_object, sid_raw = parts[:6]
+        # Flags are two-letter codes run together, so "CIOI" holds CI and OI but not IO.
+        flag_codes = {ace_flags[i : i + 2] for i in range(0, len(ace_flags), 2)}
         sid = normalize_sid(sid_raw)
         rid = None
         if sid.startswith("RID:"):
@@ -324,10 +337,10 @@ def parse_sddl(
                 "rid": rid,
                 "principal": principal,
                 "kind": kind,
-                "inherited": "ID" in ace_flags,
-                "inherit_only": "IO" in ace_flags,
-                "object_inherit": "OI" in ace_flags,
-                "container_inherit": "CI" in ace_flags,
+                "inherited": "ID" in flag_codes,
+                "inherit_only": "IO" in flag_codes,
+                "object_inherit": "OI" in flag_codes,
+                "container_inherit": "CI" in flag_codes,
                 "write": is_write(mask),
                 "full_control": is_full_control(mask),
             }

@@ -34,7 +34,15 @@ MEMBERS = {
 }
 
 
-def run(acls, name="encounters-2026-12-20.csv", members=None, file_acls=None, empty=(), loose=()):
+def run(
+    acls,
+    name="encounters-2026-12-20.csv",
+    members=None,
+    file_acls=None,
+    empty=(),
+    loose=(),
+    users=("dpark", "rhayes", "nmills"),
+):
     """Collect with one file per site. An ACL of None means the read fails.
 
     A file has its folder's ACL unless ``file_acls`` says otherwise. ``empty`` names site
@@ -52,7 +60,7 @@ def run(acls, name="encounters-2026-12-20.csv", members=None, file_acls=None, em
             if value is not None:
                 responses[dexec("samba-tool", "ntacl", "get", path, "--as-sddl")] = value + "\n"
     responses[dexec("samba-tool", "group", "list")] = "\n".join(members)
-    responses[dexec("samba-tool", "user", "list")] = "Administrator\nkrbtgt\ndpark\nrhayes\nnmills"
+    responses[dexec("samba-tool", "user", "list")] = "\n".join(["Administrator", "krbtgt", *users])
     for group, people in members.items():
         if people is not None:
             responses[dexec("samba-tool", "group", "listmembers", group)] = "\n".join(people)
@@ -199,6 +207,63 @@ def test_unread_membership_is_a_gap():
     out = run(PER_SITE, members={**MEMBERS, "SG-Site-School": None})
     assert (out["findings"], out["status"]) == ([], "error")
     assert "SG-Site-School members could not be read" in out["detail"]
+
+
+@pytest.mark.parametrize("sid", ["NU", "S-1-5-2", "S-1-5-15", "AU", "S-1-5-11", "WD", "BU"])
+def test_every_way_to_say_all_logins_reaches_other_sites(sid):
+    out = run({"site-main": acl(MAIN, sid), "site-school": acl(SCHOOL)})
+    assert "rhayes" in people(out), sid
+
+
+def test_everybody_nested_in_a_site_group_is_followed():
+    for member in ("S-1-5-11", "Authenticated Users", "NT AUTHORITY\\Authenticated Users"):
+        out = run(PER_SITE, members={**MEMBERS, "SG-Site-Main": ["dpark", member]})
+        assert "rhayes" in people(out), member
+
+
+def test_a_principal_that_cannot_be_expanded_is_a_gap():
+    direct = run({"site-main": acl(MAIN, "S-1-5-4"), "site-school": acl(SCHOOL)})
+    nested = run(PER_SITE, members={**MEMBERS, "SG-Site-Main": ["dpark", "S-1-5-4"]})
+    for out in (direct, nested):
+        assert out["status"] == "error" and "members were not checked" in out["detail"]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    ['(XA;OICI;FR;;;WD;(@User.x=="y"))', '(XA;OICI;FR;;;WD;(@User.d=="HRS:x"))', "(A;OICI;FR)", "(A;OICI;FR;;;WD"],
+)
+def test_an_entry_that_cannot_be_judged_is_a_gap(extra):
+    out = run({"site-main": acl(MAIN, extra=extra), "site-school": acl(SCHOOL, extra=extra)})
+    assert out["status"] == "error" and "permissions could not be read" in out["detail"]
+
+
+def test_inherit_only_entries_do_not_apply_to_the_folder():
+    deny_below = f"O:LAG:LAD:PAI(D;OICIIO;0x1200a9;;;{FRONT})(A;OICI;0x1200a9;;;{FRONT})"
+    assert sites.readers(deny_below) == {FRONT}
+    assert sites.readers(acl(MAIN, extra="(A;OICIIO;GA;;;CO)")) == {MAIN}
+    assert sites.readers(f"O:LAG:LAD:PAI(A;CIOI;0x1200a9;;;{FRONT})") == {FRONT}  # not inherit-only
+
+
+def test_who_can_open_future_files_counts_even_when_the_folder_is_empty():
+    below = acl(MAIN, extra="(A;OICIIO;FR;;;WD)")
+    out = run({"site-main": below, "site-school": below}, empty=["site-main", "site-school"])
+    assert [f["principal"] for f in out["findings"] if f["rule_id"] == "SITE-CROSS-SITE-READ"] == [
+        "Everyone",
+        "SG-Site-Main",
+    ]
+
+
+def test_an_account_with_a_well_known_name_is_one_person():
+    responses = {**MEMBERS, "SG-Site-Main": ["network"]}
+    out = run(PER_SITE, members=responses, users=["dpark", "rhayes", "network"])
+    assert (out["findings"], out["status"]) == ([], "complete")
+
+
+def test_a_date_in_the_future_is_not_a_usable_date():
+    out = run({"site-main": acl(MAIN)}, name="encounters-2062-01-05.csv")
+    assert [f["rule_id"] for f in out["findings"]] == ["SITE-EXPORT-UNDATED"]
+    assert out["shares"][0]["sites"][0]["oldest"] is None
+    assert run({"site-main": acl(MAIN)}, name="encounters-2026-12-22.csv")["findings"] == []  # one day of clock skew
 
 
 def test_an_unknown_principal_is_a_gap_not_a_person():

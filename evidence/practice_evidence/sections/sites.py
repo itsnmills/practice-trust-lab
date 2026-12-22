@@ -58,8 +58,12 @@ EVERYONE = "S-1-1-0"
 _ADMIN_SIDS = {"RID:500", "RID:512", "RID:519", "S-1-5-18", "S-1-5-32-544"}
 _ADMIN_RIDS = ("-500", "-512", "-519")
 
-# Principals that stand for every account: Everyone, Authenticated Users, BUILTIN\\Users, Domain Users.
-_ALL_USERS_SIDS = {EVERYONE, "S-1-5-11", "S-1-5-32-545", "RID:513"}
+# Principals that stand for every account that signs in over the network: Everyone, NETWORK,
+# Authenticated Users, This Organization, BUILTIN\\Users, Domain Users.
+_ALL_USERS_SIDS = {EVERYONE, "S-1-5-2", "S-1-5-11", "S-1-5-15", "S-1-5-32-545", "RID:513"}
+_ALL_USERS_NAMES = {"everyone", "network", "authenticated users", "this organization", "users", "domain users"}
+# Templates that stand for whoever creates a file. On a folder they let nobody in.
+_NOBODY_SIDS = {"S-1-3-0", "S-1-3-1"}
 # Built-in accounts that are not people at a site.
 _BUILT_IN_USERS = {"administrator", "guest", "krbtgt"}
 
@@ -113,6 +117,12 @@ def export_date(path: str) -> date | None:
         return None
 
 
+def usable_date(path: str, today: date) -> date | None:
+    """The export date, unless it is after tomorrow. That is a typo, not a fresh file. One day allows for time zones."""
+    found = export_date(path)
+    return found if found and (found - today).days <= 1 else None
+
+
 def _is_admin(sid: str) -> bool:
     return sid in _ADMIN_SIDS or (sid.startswith("S-1-5-21-") and sid.endswith(_ADMIN_RIDS))
 
@@ -124,26 +134,39 @@ def _name(sid: str, names: dict[str, str]) -> str:
 
 
 def readers(sddl: str) -> set[str]:
-    """SIDs, other than administrators, that a folder ACL lets read.
+    """SIDs, other than administrators, that an ACL lets read a folder or file, or files added to it later.
 
     Windows reads the entries in order, so for each SID the first entry that covers read
     decides. An explicit allow therefore wins over a deny inherited after it.
 
-    Raises ``ValueError`` when the ACL is missing or has an access mask that cannot be
-    parsed, so the caller reports a gap instead of guessing.
+    A folder's entries are judged twice: those that apply to the folder itself, and those that
+    new files inherit. Being let in by either one counts, so an empty folder that will open
+    every future export is not clean.
+
+    Raises ``ValueError`` when the ACL is missing or has an entry that cannot be judged (an
+    unknown mask, a conditional entry), so the caller reports a gap instead of guessing.
     """
     parsed = parse_sddl(sddl)
+    if parsed["unparsed_aces"]:
+        raise ValueError("entry that could not be parsed")
     if parsed["null_dacl"] or parsed["dacl_flags"] == "absent":
         return {EVERYONE}
-    decided: dict[str, bool] = {}
+    here: dict[str, bool] = {}
+    below: dict[str, bool] = {}
     for ace in parsed["aces"]:
         if ace["type"] not in ("allow", "deny"):
+            raise ValueError("entry type that cannot be judged")
+        if ace["sid"] in _NOBODY_SIDS:
             continue
         if ace["mask"] is None:
             raise ValueError("unrecognized access mask")
         if ace["mask"] & _READ_BITS:
-            decided.setdefault(ace["sid"], ace["type"] == "allow")
-    return {sid for sid, allow in decided.items() if allow and not _is_admin(sid)}
+            allow = ace["type"] == "allow"
+            if not ace["inherit_only"]:
+                here.setdefault(ace["sid"], allow)
+            if ace["object_inherit"]:
+                below.setdefault(ace["sid"], allow)
+    return {sid for sid in here.keys() | below.keys() if (here.get(sid) or below.get(sid)) and not _is_admin(sid)}
 
 
 def cross_site_findings(
@@ -173,7 +196,7 @@ def retention_findings(share: str, sites: dict[str, list[str]], today: date, day
     """Per site folder: dated exports older than ``days``, and files whose age cannot be told."""
     findings = []
     for site, files in sites.items():
-        dates = [export_date(f) for f in files]
+        dates = [usable_date(f, today) for f in files]
         stale = sorted(d for d in dates if d is not None and (today - d).days > days)
         undated = dates.count(None)
         if stale:
@@ -209,8 +232,8 @@ class Directory:
     def __init__(self) -> None:
         self.gaps: list[str] = []
         self._members: dict[str, list[str]] = {}
-        self._groups = self._names(["samba-tool", "group", "list"], "group list")
-        self._users: list[str] | None = None
+        self._groups = set(self._names(["samba-tool", "group", "list"], "group list"))
+        self._users = set(self._names(["samba-tool", "user", "list"], "user list"))
 
     def _names(self, cmd: list[str], what: str) -> list[str]:
         raw = dexec(cmd)
@@ -229,20 +252,31 @@ class Directory:
             pending += [name for name in self._members[current] if name in self._groups]
 
     def people(self, sid: str, name: str) -> set[str]:
-        """The accounts a principal stands for. Anything that is not a known group is taken as one account."""
+        """The accounts a principal stands for. One that cannot be expanded is a gap, never one person."""
         if _is_everybody(sid):
-            if self._users is None:
-                self._users = self._names(["samba-tool", "user", "list"], "user list")
             found = set(self._users)
         elif name in self._groups:
             self._load(name)
-            found = set(expand_group(name, self._members, set(self._groups))["effective_users"])
-        elif name.startswith("S-1-"):
-            self.gaps.append(f"{name} could not be resolved, so its members were not checked")
-            return set()
+            found = self._resolve(expand_group(name, self._members, self._groups)["effective_users"])
         else:
-            found = {name}
+            found = self._resolve([name])
         return {person for person in found if person.casefold() not in _BUILT_IN_USERS}
+
+    def _resolve(self, names: list[str]) -> set[str]:
+        found: set[str] = set()
+        for name in names:
+            domain, _, bare = name.rpartition("\\")
+            built_in = domain.casefold() in ("nt authority", "builtin")
+            # A real account comes first: someone may have an account called "network".
+            if not built_in and (bare in self._users or bare.endswith("$")):
+                found.add(bare)
+            elif _is_everybody(name) or bare.casefold() in _ALL_USERS_NAMES:
+                found |= self._users
+            else:
+                gap = f"{name} could not be resolved to an account, so its members were not checked"
+                if gap not in self.gaps:
+                    self.gaps.append(gap)
+        return found
 
 
 def cross_site_people(
@@ -393,7 +427,7 @@ def collect(now: datetime | None = None) -> dict[str, Any]:
                         "site": site,
                         "files": len(files),
                         "file_permissions_read": len(file_readers[site]),
-                        "oldest": min((d.isoformat() for d in map(export_date, files) if d), default=None),
+                        "oldest": min((d.isoformat() for f in files if (d := usable_date(f, today))), default=None),
                         "readers": sorted(_name(sid, names) for sid in site_readers[site])
                         if site in site_readers
                         else None,
