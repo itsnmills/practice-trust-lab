@@ -166,7 +166,8 @@ apply_acls "$ROOT/clinical"    DL-ClinicalShare-RW
 apply_acls "$ROOT/frontoffice" SG-FrontOffice SG-IT:r
 apply_acls "$ROOT/it"          SG-IT
 # Planted: one group on the share root, inherited unchanged by every site folder.
-# The fix is one group per site (for example SG-Site-Main) on each site folder.
+# The fix is one group per site on each site folder: samba-dc/fix-billing-exports.sh.
+# Running this script again puts the weakness back.
 apply_acls "$ROOT/billing-exports" SG-FrontOffice
 
 # --- Reload samba ---------------------------------------------------------

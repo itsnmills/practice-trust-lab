@@ -25,7 +25,7 @@ endif
 LAB_DIRS := workstation-01 frontdesk-01 msp-jump-01 clinic-ehr samba-dc
 
 .PHONY: help setup lint format format-check typecheck test cov render-sample \
-        demo lab-up evidence verify lab-down clean
+        demo demo-fix lab-up evidence verify lab-down clean
 
 help: ## Show this help
 	@echo "Practice Trust Lab targets:"
@@ -62,6 +62,9 @@ render-sample: ## Render examples/sample-snapshot.json into build/
 
 demo: ## Start the lab, plant the scenario, run the collector, render the packet
 	./scripts/demo.sh
+
+demo-fix: ## Fix the site exports, prove it with a login, and render before and after
+	./scripts/demo-fix.sh
 
 lab-up: ## Bootstrap the Docker lab and plant the scenario
 	./scripts/bootstrap.sh

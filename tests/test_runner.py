@@ -52,6 +52,7 @@ ALLOWED = [
     _dexec("samba-tool", "domain", "passwordsettings", "show"),
     _dexec("cat", "/etc/samba/smb.conf"),
     _dexec("find", "/srv/samba/shares", "-type", "f"),
+    _dexec("find", "/srv/samba/shares", "-type", "d"),
     _dexec("sha256sum", "/srv/samba/shares/clinical/patient-schedule-export-2026-09.csv"),
     [BUMBLEBEE, "scan", "--findings-only", "--max-duration", "90s"],
     [

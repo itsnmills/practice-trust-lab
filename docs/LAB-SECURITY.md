@@ -172,7 +172,7 @@ injection, concurrent writes, and error-leak checks.
 
 ```bash
 ./scripts/bootstrap.sh                 # twice in a row: second run must also exit 0
-./scripts/verify-boundaries.sh         # 14 passed, 0 failed
+./scripts/verify-boundaries.sh         # 17 passed, 0 failed
 uv run --no-project --with pytest --with ruff sh -c 'ruff check . && pytest -q'
 ./scripts/teardown.sh --dry-run        # preview; no Docker calls
 ./scripts/teardown.sh --yes            # remove containers, network, volume

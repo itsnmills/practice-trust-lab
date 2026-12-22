@@ -67,7 +67,7 @@ in `docker inspect` or `docker ps`. Healthchecks are liveness checks only.
 | `sections/auth.py` | DC audit log into success and failure counts; Kerberos fallback lines are not failures |
 | `sections/ehr.py` | Portal health, intake and scribe-transmission counts |
 | `sections/endpoints.py` | Local copies per endpoint, hash-matched against the shares |
-| `sections/sites.py` | Per-site folders on `MULTI_SITE_SHARES`: groups that can read more than one site, dated exports older than `EXPORT_RETENTION_DAYS`, and files with no date |
+| `sections/sites.py` | Per-site folders on `MULTI_SITE_SHARES`: groups and people that can read more than one site (nested groups included), files open to someone their folder keeps out, dated exports older than `EXPORT_RETENTION_DAYS`, and files with no date |
 | `sections/supply_chain.py` | Built-in `package-lock.json` check against a short cited known-bad list; Bumblebee when installed |
 | `sections/containers.py` | Lab container inventory |
 | `snapshot.py` | Run every section, catch failures into `section_errors`, merge and rank findings |

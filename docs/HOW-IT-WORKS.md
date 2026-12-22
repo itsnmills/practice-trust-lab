@@ -45,6 +45,20 @@ I built these on purpose. The packet tags them "Planted".
 | Three sites (`site-main`, `site-northside`, `site-school`) export daily to one `BillingExports` share, and `SG-FrontOffice` can read every site folder | `samba-dc/provision-shares.sh` | `SITE-CROSS-SITE-READ` | One group per site folder |
 | Daily exports 95 and 120 days old, past the 30-day retention window | `samba-dc/provision-shares.sh` (dates relative to build day) | `SITE-EXPORT-RETENTION` | Set a retention rule, delete old exports, record the deletion |
 
+## Find it, fix it, prove it
+
+With the lab up, `make demo-fix` runs the whole loop on the billing share:
+
+1. Collect evidence. The packet shows three site findings.
+2. Log in as `dpark` and download another site's export. It works.
+3. Run `samba-dc/fix-billing-exports.sh`: one group per site folder, exports past 30 days deleted, and each deletion written to `billing-export-deletions.csv` on `ITShare`.
+4. Try the same download. It is denied, and `dpark` can still open their own site's export.
+5. Collect again. The packet shows no site findings and lists the three as resolved.
+
+The fix is safe to run twice. To put the weakness back, run `docker exec -i samba-dc bash -s < samba-dc/provision-shares.sh`.
+
+The collector stays read-only. The fix is a separate script that the collector never calls.
+
 ## What is not planted
 
 These show up too. I did not aim at them.
@@ -60,7 +74,7 @@ These show up too. I did not aim at them.
 - **Desktop copies match the share files by hash.** The sync loop copies them, so they must match. The packet shows `= share copy` next to each hash. That is the lab working, not a clever detection.
 - **The front desk endpoint copies nothing.** Its user `lnguyen` has a temporary password, so the sync login fails with `NT_STATUS_LOGON_FAILURE`. `verify-boundaries.sh` tests that a temporary-password user cannot log in, so I left it.
 - **Kerberos fallback is not a failed login.** Each machine and Administrator tries Kerberos first and falls back to NTLM. The domain controller logs `NT_STATUS_PROTOCOL_UNREACHABLE` for the first try. The collector does not count these toward the "password failures" finding.
-- **Cross-site read comes from the ACLs, not from a login.** The collector lists who each site folder lets read, then flags any group that reaches two or more. Administrators and groups named in `central_readers` are left out. It does not expand nested groups or read the ACLs of single files.
+- **Cross-site read comes from the ACLs, not from a login.** The collector lists who each site folder lets read, then flags any group that reaches two or more. It also follows nested groups to name a person who reaches two sites through different groups (`SITE-CROSS-SITE-PERSON`), and reads each file's ACL to catch one that is open to someone its folder keeps out (`SITE-FILE-EXTRA-READER`). A site folder with no files is still checked, and a file that sits in no site folder is reported as `SITE-FILE-OUTSIDE`. Administrators and groups named in `central_readers` are left out. `verify-boundaries.sh` is the login side: `dpark`, who works at `site-main`, downloads a `site-school` export.
 - **Export age comes from the file name** (`encounters-2026-09-17.csv`), not from file times, so a copy or restore does not reset it. A file with no date in its name is reported as `SITE-EXPORT-UNDATED`.
 - **"Patient-adjacent" is a filename match** on `patient|intake|insurance|schedule`. It is not content analysis.
 
@@ -85,7 +99,7 @@ Each run appends one line to `evidence/ledger.jsonl`. The line holds the SHA-256
 | Path | What |
 |---|---|
 | `samba-dc/`, `clinic-ehr/`, `endpoint/`, `workstation-01/`, `frontdesk-01/`, `msp-jump-01/` | The lab containers |
-| `scripts/` | bootstrap, seed, run, verify-boundaries, teardown |
+| `scripts/` | bootstrap, seed, run, fix demo, verify-boundaries, teardown |
 | `evidence/practice_evidence/` | The collector, one module per section in `sections/` |
 | `evidence/practice_render/` | Rules table, packet HTML and CSS |
 | `tests/` | Unit tests. They need no Docker. A fake runner replays recorded command output. |

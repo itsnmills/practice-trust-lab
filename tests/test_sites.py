@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 from practice_evidence.runner import ERROR_PREFIX, FakeRunner, use_runner
 from practice_evidence.sections import sites
-from practice_render.rules import PLANTED, rule_for_finding
+from practice_render.rules import PLANTED, RULES, rule_for_finding
+from practice_render.sections import site_folders
 
 ROOT = "/srv/samba/shares/billing-exports"
 DOM = "S-1-5-21-1-2-3"
@@ -25,13 +26,36 @@ def dexec(*cmd):
     return ("docker", "exec", "samba-dc", *cmd)
 
 
-def run(acls, name="encounters-2026-12-20.csv"):
-    """Collect with one file per site. An ACL of None means the read fails."""
-    listing = "\n".join(f"{ROOT}/{site}/{name}" for site in acls)
-    responses = {dexec("find", "/srv/samba/shares", "-type", "f"): listing}
+MEMBERS = {
+    "SG-FrontOffice": ["dpark", "rhayes"],
+    "SG-IT": ["nmills"],
+    "SG-Site-Main": ["dpark"],
+    "SG-Site-School": ["rhayes"],
+}
+
+
+def run(acls, name="encounters-2026-12-20.csv", members=None, file_acls=None, empty=(), loose=()):
+    """Collect with one file per site. An ACL of None means the read fails.
+
+    A file has its folder's ACL unless ``file_acls`` says otherwise. ``empty`` names site
+    folders with no file, and ``loose`` adds paths under the share root.
+    """
+    members = MEMBERS if members is None else members
+    files = [f"{ROOT}/{site}/{name}" for site in acls if site not in empty] + [f"{ROOT}/{path}" for path in loose]
+    folders = ["/srv/samba/shares", ROOT, *(f"{ROOT}/{site}" for site in acls)]
+    responses = {
+        dexec("find", "/srv/samba/shares", "-type", "f"): "\n".join(files),
+        dexec("find", "/srv/samba/shares", "-type", "d"): "\n".join(folders),
+    }
     for site, sddl in acls.items():
-        if sddl is not None:
-            responses[dexec("samba-tool", "ntacl", "get", f"{ROOT}/{site}", "--as-sddl")] = sddl + "\n"
+        for path, value in ((f"{ROOT}/{site}", sddl), (f"{ROOT}/{site}/{name}", (file_acls or {}).get(site, sddl))):
+            if value is not None:
+                responses[dexec("samba-tool", "ntacl", "get", path, "--as-sddl")] = value + "\n"
+    responses[dexec("samba-tool", "group", "list")] = "\n".join(members)
+    responses[dexec("samba-tool", "user", "list")] = "Administrator\nkrbtgt\ndpark\nrhayes\nnmills"
+    for group, people in members.items():
+        if people is not None:
+            responses[dexec("samba-tool", "group", "listmembers", group)] = "\n".join(people)
     for sid, group in NAMES.items():
         responses[dexec("wbinfo", "-s", sid)] = f"MILLSLAB\\{group} 2\n"
     with use_runner(FakeRunner(responses, default=f"{ERROR_PREFIX} denied")):
@@ -129,6 +153,112 @@ def test_a_gap_becomes_a_section_error_so_strict_fails(tmp_path, monkeypatch):
     assert doc["section_errors"]["sites"] == "x could not be read"
 
 
+def people(out):
+    return {
+        f["person"]: (f["sites"], f["through"]) for f in out["findings"] if f["rule_id"] == "SITE-CROSS-SITE-PERSON"
+    }
+
+
+PER_SITE = {"site-main": acl(MAIN), "site-school": acl(SCHOOL)}
+
+
+def test_a_person_in_two_site_groups_is_named():
+    out = run(PER_SITE, members={**MEMBERS, "SG-Site-School": ["rhayes", "dpark"]})
+    assert people(out) == {"dpark": (["site-main", "site-school"], ["SG-Site-Main", "SG-Site-School"])}
+    assert out["status"] == "complete"
+
+
+def test_a_nested_group_is_followed_and_a_loop_does_not_hang():
+    nested = {"SG-Site-Main": ["dpark", "SG-IT"], "SG-Site-School": ["SG-IT"], "SG-IT": ["nmills", "SG-Site-Main"]}
+    out = run(PER_SITE, members=nested)
+    assert set(people(out)) == {"nmills", "dpark"}
+
+
+def test_members_of_an_already_reported_group_are_not_listed_again():
+    out = run({"site-main": acl(FRONT), "site-school": acl(FRONT)})
+    assert [f["rule_id"] for f in out["findings"]] == ["SITE-CROSS-SITE-READ"]
+
+
+def test_a_person_who_reaches_further_than_the_reported_group_is_still_named():
+    acls = {"site-a": acl(FRONT), "site-b": acl(FRONT), "site-c": acl(MAIN)}
+    assert people(run(acls))["dpark"][0] == ["site-a", "site-b", "site-c"]
+
+
+def test_everyone_on_one_site_reaches_people_from_another():
+    out = run({"site-main": acl("WD"), "site-school": acl(SCHOOL)})
+    assert people(out) == {"rhayes": (["site-main", "site-school"], ["Everyone", "SG-Site-School"])}
+
+
+def test_a_central_group_does_not_make_its_members_findings(monkeypatch):
+    monkeypatch.setattr(sites, "MULTI_SITE_SHARES", {"BillingExports": {"path": ROOT, "central_readers": {"SG-IT"}}})
+    both = {"site-main": acl(MAIN, IT), "site-school": acl(SCHOOL, IT)}
+    assert run(both, members={**MEMBERS, "SG-IT": ["dpark"]})["findings"] == []
+
+
+def test_unread_membership_is_a_gap():
+    out = run(PER_SITE, members={**MEMBERS, "SG-Site-School": None})
+    assert (out["findings"], out["status"]) == ([], "error")
+    assert "SG-Site-School members could not be read" in out["detail"]
+
+
+def test_an_unknown_principal_is_a_gap_not_a_person():
+    out = run({"site-main": acl(f"{DOM}-9999"), "site-school": acl(SCHOOL)})
+    assert out["status"] == "error" and "could not be resolved" in out["detail"]
+
+
+def test_a_file_open_to_someone_the_folder_keeps_out_is_flagged():
+    out = run(PER_SITE, file_acls={"site-main": acl(MAIN, SCHOOL)})
+    [f] = out["findings"]
+    assert (f["rule_id"], f["site"], f["principal"], f["files"]) == (
+        "SITE-FILE-EXTRA-READER",
+        "site-main",
+        "SG-Site-School",
+        1,
+    )
+
+
+def test_an_empty_site_folder_is_still_checked():
+    both = {"site-main": acl(FRONT), "site-school": acl(FRONT)}
+    for empty in (["site-school"], ["site-main", "site-school"]):
+        out = run(both, empty=empty)
+        assert [f["rule_id"] for f in out["findings"]] == ["SITE-CROSS-SITE-READ"], empty
+    assert run({"site-main": acl(MAIN), "site-school": None}, empty=["site-school"])["status"] == "error"
+
+
+def test_a_share_with_no_site_folders_is_a_gap_not_clean():
+    out = run({})
+    assert out["status"] == "error" and "no site folders found" in out["detail"]
+
+
+def test_a_file_outside_the_site_folders_is_flagged():
+    out = run(PER_SITE, loose=["all-sites-2025-01-01.csv", "old/x.csv"])
+    [f] = out["findings"]
+    assert (f["rule_id"], f["files"]) == ("SITE-FILE-OUTSIDE", 2)
+
+
+def test_a_folder_listing_that_fails_is_a_gap():
+    listing = {dexec("find", "/srv/samba/shares", "-type", "f"): f"{ROOT}/site-main/a.csv"}
+    with use_runner(FakeRunner(listing, default=f"{ERROR_PREFIX} denied")):
+        out = sites.collect(NOW)
+    assert (out["status"], out["detail"]) == ("error", "share folders could not be listed")
+
+
+def test_an_unread_or_skipped_file_acl_is_a_gap(monkeypatch):
+    unread = run(PER_SITE, file_acls={"site-main": None})
+    assert unread["status"] == "error" and "permissions of 1 file(s) could not be read" in unread["detail"]
+    monkeypatch.setattr(sites, "MAX_SITE_FILE_ACLS", 1)
+    skipped = run(PER_SITE)
+    assert skipped["status"] == "error" and "site-school: permissions of 1 file(s) not checked" in skipped["detail"]
+
+
+def test_the_packet_lists_who_opens_each_folder_and_says_when_it_does_not_know():
+    out = run({"site-main": acl(MAIN), "site-northside": acl(), "site-school": None})
+    page = site_folders({"sites": out})
+    assert "SG-Site-Main" in page and "administrators only" in page and "not checked" in page
+    assert "Check incomplete" in page
+    assert site_folders({}) == ""
+
+
 def test_retention_flags_old_exports_strictly_past_the_window():
     files = {"site-main": [f"{ROOT}/site-main/encounters-{d}.csv" for d in ("2026-11-21", "2026-08-23", "2026-12-20")]}
     [f] = sites.retention_findings("BillingExports", files, TODAY, 30)
@@ -143,7 +273,9 @@ def test_files_without_a_usable_date_are_reported():
 
 
 def test_site_rules_are_registered_and_the_built_ones_are_planted():
-    for rule_id in ("SITE-CROSS-SITE-READ", "SITE-EXPORT-RETENTION", "SITE-EXPORT-UNDATED"):
+    sites_rules = [rule_id for rule_id in RULES if rule_id.startswith("SITE-")]
+    assert len(sites_rules) == 6
+    for rule_id in sites_rules:
         rule = rule_for_finding({"rule_id": rule_id})
         assert rule.rule_id == rule_id and rule.title and rule.hipaa
-        assert rule.planted == (rule_id != "SITE-EXPORT-UNDATED") == (rule_id in PLANTED)
+        assert rule.planted == (rule_id in ("SITE-CROSS-SITE-READ", "SITE-EXPORT-RETENTION")) == (rule_id in PLANTED)

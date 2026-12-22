@@ -8,6 +8,10 @@ Changes to Practice Trust Lab, newest first. The format follows [Keep a Changelo
 
 - **Multi-site scenario.** A `BillingExports` share with one folder per site (`site-main`, `site-northside`, `site-school`), each holding daily encounter exports. Planted: one front desk group can read every site folder, and some exports are 95 and 120 days old. A new `sites` section reports `SITE-CROSS-SITE-READ`, `SITE-EXPORT-RETENTION` and `SITE-EXPORT-UNDATED`, using only commands already on the allowlist.
 
+- **Site checks go down to people and files.** `SITE-CROSS-SITE-PERSON` names someone who reaches two sites through different or nested groups. `SITE-FILE-EXTRA-READER` catches a file open to someone its folder keeps out. `SITE-FILE-OUTSIDE` flags a file on the share that sits in no site folder. A site folder with no files still has its permissions checked, and a share with no site folders is a gap, not a clean result. Membership or file permissions that could not be read are reported as gaps. The packet has a new table of who can open each site folder.
+- **`make demo-fix`**: collect, prove the cross-site read with a real login, fix it, prove it is denied, collect again. The fix is `samba-dc/fix-billing-exports.sh`.
+- `verify-boundaries.sh` downloads exports as a front desk user (`dpark`, who now has a known lab password). Use `--sites-fixed` after the fix.
+
 ### Fixed
 
 - **A check that could not run no longer looks like a clean result.** Every section now reports what it could not read as a section error. Before this, a failed command could leave the share section with no findings, record error text as a member of `SG-IT`, or list an unread account as one that never logged on.

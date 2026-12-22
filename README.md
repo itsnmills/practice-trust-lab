@@ -46,7 +46,25 @@ xdg-open evidence/latest.html
 
 Tear down with `./scripts/teardown.sh --yes` (add `--purge-data` to remove generated files). Ports bind to `127.0.0.1`.
 
-`./scripts/verify-boundaries.sh` checks the access rules against the running lab: clinical users can read `ClinicalShare`, IT is denied it, IT can read but not write `FrontOfficeShare`, and a user with a temporary password cannot sign in.
+`./scripts/verify-boundaries.sh` checks the access rules against the running lab: clinical users can read `ClinicalShare`, IT is denied it, IT can read but not write `FrontOfficeShare`, and a user with a temporary password cannot sign in. It also proves the planted cross-site weakness with a real login.
+
+### Find it, fix it, prove it
+
+```bash
+make demo-fix              # needs the lab from make demo
+```
+
+This collects evidence, logs in as a front desk user and downloads another site's export, fixes the share, tries the same download again, and collects a second time. From a real run, shortened:
+
+```text
+  ok    planted weakness works: front desk user can download another site's export
+==> 3/5 Fix the billing share
+Retention: deleted 3 export(s) dated before 2026-11-22
+==> 4/5 Try the same login again
+  ok    front desk user can download their own site's export
+  ok    front desk user denied another site's export (NT_STATUS_ACCESS_DENIED)
+Site findings: 3 before, 0 after
+```
 
 ## Sample run
 
